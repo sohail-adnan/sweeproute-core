@@ -15,11 +15,11 @@ custody. `no_std` + `alloc` friendly, WASM-safe, testnet scope only.
 
 ## Consume (pinned git dependency)
 
-Pin an exact revision; never track `main` for money-path code:
+Pin an exact revision; never track `main` for money-path code. Current bootstrap pin:
 
 ```toml
 [dependencies]
-sweeproute-core = { git = "https://github.com/sohail-adnan/sweeproute-core", rev = "<full-sha>" }
+sweeproute-core = { git = "https://github.com/sohail-adnan/sweeproute-core", rev = "fc7c0a4524d05f302f45ca3f08acc2d9f83d07ad" }
 ```
 
 Features: `std` (default; enables the `url`-crate webhook URL validator)
