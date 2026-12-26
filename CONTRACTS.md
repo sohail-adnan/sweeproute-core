@@ -168,6 +168,31 @@ adapters never contain money rules.
   down only). Core CI runs all of them; removing or weakening a gate is
   a clause change requiring owner approval.
 
+## CORE-11 — Secrets standard (STD secrets, Sohail 2026-12-26)
+
+Canonical text: `docs/SECRETS.md`, adopted verbatim in all four repos;
+contracts/cloud/node cite this clause (C13/C14/C22) and must not weaken it.
+
+- **Vault only:** all four repos are public; a secret value never appears
+  in code, config, docs, tests, prompts, or logs. Homes are GitHub
+  Actions secrets / GitHub Environments (deploy), Cloudflare secrets
+  (Worker), or the operator's own secret manager (node; database holds
+  references/fingerprints only). `.env.example`/`wrangler.toml` carry
+  placeholders only; missing secrets fail closed; logs/errors name the
+  reference only.
+- **Scan gate, identical everywhere:** GitHub secret scanning + push
+  protection enabled on every repo, and CI step
+  `ci_secret_scan_gitleaks` runs pinned checksum-verified gitleaks
+  v8.30.1 over full history and the working tree, `--redact=100`,
+  failing on any finding. `.gitleaks.toml` is byte-identical in every
+  repo; its allowlist holds only documented false positives (public
+  token contract addresses, the public Anvil dev key, one prose
+  comment), matched by narrow line shape, never a whole path.
+- **Exposure = rotation:** a secret that touches the repo or a log is
+  compromised; rotate/revoke first, then remove, report redacted.
+  Deleting a line/commit never substitutes for rotation.
+
+
 ## Mismatch log (node vs cloud vs contracts — decided, not silent)
 
 1. **Init-code hash pin (stale both Rust sides).** Node and cloud both
