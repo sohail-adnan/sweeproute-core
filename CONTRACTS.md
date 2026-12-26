@@ -287,6 +287,43 @@ them and they carry no optional dependency beyond `thiserror`.
   to restore the feature gate, never to weaken this clause
   → `ci_modular_feature_matrix`
 
+## CORE-14 — u128 amount bounds and hand-packed encoding decision (Sohail, 2026-12-27)
+
+Every amount in this crate is a `u128` count of smallest token units, so
+the largest representable amount is `u128::MAX`, which is
+340282366920938463463374607431768211455 smallest units. At six token
+decimals that bound is about 3.4e32 whole tokens, and at eighteen token
+decimals it is about 3.4e20 whole tokens, so no real stablecoin payment
+can reach it. A Solidity `uint256` amount above that bound cannot enter
+this crate at all, and every adapter that reads a chain amount must
+reject a value above `u128::MAX` instead of truncating it.
+
+- **Ensures:** `CORE-14.E1`: fee mathematics is exact at the bound, so a
+  quote at `u128::MAX` with capped fee terms splits into platform,
+  operator, and merchant parts that sum back to `u128::MAX` exactly, and
+  a basis-point fee at the bound never panics and never wraps
+  → `core14_u128_bounds_exact_and_overflow_fails_closed`
+- **Ensures:** `CORE-14.E2`: arithmetic that cannot fit in `u128` fails
+  closed with `CoreError::MathOverflow` instead of wrapping, saturating
+  silently in a quote, or panicking, and the one documented saturation
+  is the standalone basis-point helper on adversarial fee input above
+  one hundred percent, which no capped quote can reach
+  → `core14_u128_bounds_exact_and_overflow_fails_closed`
+- **Ensures:** `CORE-14.E3`: the hand-packed ABI, CREATE2, address, and
+  EIP-55 encoding in the `evm` module stays, because the evaluation in
+  `docs/NATIVE-LIBRARY-EVALUATION.md` shows that a native Ethereum
+  library would add a new dependency and audit surface to a fixed
+  encoding layout that the golden vectors already pin byte for byte,
+  and any future replacement must first prove golden-vector parity in
+  this crate and in both consumers at the same core revision
+  → `core2_salt_and_calldata_agree_node_cloud_contracts`
+- **Failure/Rollback:** `CORE-14.F1`: truncating a chain amount above
+  `u128::MAX`, wrapping fee arithmetic at the bound, or replacing the
+  hand-packed encoding without golden-vector parity proof is a contract
+  failure; restore the checked arithmetic and the pinned encoding
+  → `core14_u128_bounds_exact_and_overflow_fails_closed`
+
+
 ## STD — Cross-repo standard adoption (STD-1..STD-10)
 
 Full text: `docs/STANDARD.md`, verbatim in all four repos (byte-identical
