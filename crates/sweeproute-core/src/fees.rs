@@ -72,7 +72,9 @@ fn check_caps(req: &SplitRequest) -> Result<(), CoreError> {
 }
 
 /// Solidity `computeFlatFee`: ceiling, so a non-zero flat fee is at least
-/// 1 smallest token unit. Exact for the 6/18-decimal v1 tokens.
+/// 1 smallest token unit. Decomposes `token_decimals >= 6` vs `< 6` so
+/// decimals up to 36 (Solidity MAX_DECIMALS) never overflow intermediate
+/// multiplication.
 pub fn compute_flat_fee(flat_fee_usd_micros: u32, token_decimals: u8) -> Result<u128, CoreError> {
     if flat_fee_usd_micros > MAX_PLATFORM_FLAT_USD_MICROS {
         return Err(CoreError::FlatFeeExceedsCap {
@@ -83,17 +85,23 @@ pub fn compute_flat_fee(flat_fee_usd_micros: u32, token_decimals: u8) -> Result<
     if flat_fee_usd_micros == 0 {
         return Ok(0);
     }
-    let scale = 10u128
-        .checked_pow(u32::from(token_decimals))
-        .ok_or(CoreError::MathOverflow)?;
-    let scaled = u128::from(flat_fee_usd_micros)
-        .checked_mul(scale)
-        .ok_or(CoreError::MathOverflow)?;
-    Ok(scaled / USD_MICROS_SCALE + u128::from(scaled % USD_MICROS_SCALE != 0))
+    if token_decimals >= 6 {
+        let scale = 10u128
+            .checked_pow(u32::from(token_decimals - 6))
+            .ok_or(CoreError::MathOverflow)?;
+        return u128::from(flat_fee_usd_micros)
+            .checked_mul(scale)
+            .ok_or(CoreError::MathOverflow);
+    }
+    let scale = 10u128.pow(u32::from(token_decimals));
+    let scaled = u128::from(flat_fee_usd_micros) * scale;
+    Ok(scaled.div_ceil(USD_MICROS_SCALE))
 }
 
 /// Solidity `_ceilBpsFee`, computed overflow-free for any `u128` amount by
 /// splitting `amount = q * 10_000 + r` (cloud's decomposition, ceiling form).
+/// Exact whenever the result fits in `u128`; saturates to `u128::MAX` on
+/// adversarial `fee_bps` rather than panicking or wrapping.
 pub fn ceil_bps_fee(amount: u128, fee_bps: u16) -> u128 {
     if amount == 0 || fee_bps == 0 {
         return 0;
@@ -101,8 +109,9 @@ pub fn ceil_bps_fee(amount: u128, fee_bps: u16) -> u128 {
     let bps = u128::from(fee_bps);
     let q = amount / BPS_DENOMINATOR;
     let r = amount % BPS_DENOMINATOR;
-    // q * bps <= (u128::MAX / 10_000) * 1_500 < u128::MAX; r * bps < 10_000 * 1_500.
-    q * bps + (r * bps).div_ceil(BPS_DENOMINATOR)
+    // r < 10_000 and bps <= 65_535, so r * bps never overflows u128.
+    q.saturating_mul(bps)
+        .saturating_add((r * bps).div_ceil(BPS_DENOMINATOR))
 }
 
 fn quote_gross(req: &SplitRequest, gross: u128) -> Result<SplitQuote, CoreError> {
@@ -137,7 +146,7 @@ fn quote_gross(req: &SplitRequest, gross: u128) -> Result<SplitQuote, CoreError>
 /// Exact split matching `SweepFactory.quoteSplit`, plus node gross-up mode.
 pub fn quote_split(req: &SplitRequest) -> Result<SplitQuote, CoreError> {
     check_caps(req)?;
-    if !req.customer_pays {
+    if !req.customer_pays || req.amount == 0 {
         return quote_gross(req, req.amount);
     }
     // Gross-up: start from node's closed form, then walk up until the
