@@ -37,10 +37,10 @@ jobs:
       - name: test
         run: cargo test --workspace --locked
 
-      - name: wasm32 check (default features)
+      - name: ci_wasm32_check
         run: cargo check -p sweeproute-core --locked --target wasm32-unknown-unknown
 
-      - name: wasm32 check (no_std, no default features)
+      - name: ci_wasm32_no_std_check
         run: cargo check -p sweeproute-core --locked --target wasm32-unknown-unknown --no-default-features
 
       - name: audit
@@ -53,5 +53,10 @@ jobs:
           cargo install --locked cargo-deny
           cargo deny --locked check licenses advisories bans sources
 
-      - name: standard gate (file-size cap + core symbols once, CORE-10)
+      - name: ci_standard_gate
         run: python3 scripts/check_standard.py
+
+      - name: ci_verify_contract_clauses
+        run: |
+          python3 scripts/verify_contracts.py --self-test
+          python3 scripts/verify_contracts.py --gate pr --base-ref "${{ github.event.pull_request.base.sha || github.event.before }}"
