@@ -198,6 +198,21 @@ fn core1_fee_caps_and_operator_guard() {
     );
     // Exact at u128::MAX (node errored, cloud decomposed; core exact).
     assert!(quote_split(&req(u128::MAX, 6, 0, 100, 200)).is_ok());
+    // Issue #2 defect 1: ceil_bps_fee must not panic/wrap on adversarial bps.
+    assert_eq!(ceil_bps_fee(u128::MAX, u16::MAX), u128::MAX);
+    // Issue #2 defect 2: compute_flat_fee supports decimals 32/33/36 (Solidity MAX 36).
+    assert_eq!(
+        compute_flat_fee(1_000_000, 32).unwrap(),
+        100_000_000_000_000_000_000_000_000_000_000u128
+    );
+    assert_eq!(
+        compute_flat_fee(1_000_000, 33).unwrap(),
+        1_000_000_000_000_000_000_000_000_000_000_000u128
+    );
+    assert_eq!(
+        compute_flat_fee(1_000_000, 36).unwrap(),
+        1_000_000_000_000_000_000_000_000_000_000_000_000u128
+    );
 }
 
 #[test]
@@ -221,6 +236,13 @@ fn core1_customer_pays_gross_up_nets_full_amount() {
             "amount {amount}: {q:?}"
         );
     }
+    // Issue #2 defect 4: customer_pays with amount=0 must be zero and unsweepable.
+    let mut r = req(0, 6, 1_000_000, 100, 0);
+    r.customer_pays = true;
+    let q = quote_split(&r).unwrap();
+    assert!(!q.sweepable);
+    assert_eq!(q.gross_amount, 0);
+    assert_eq!(q.net_amount, 0);
 }
 
 #[test]
@@ -393,11 +415,21 @@ fn core8_rate_limit_vectors_both_sides() {
     assert!(rl.allow("client-1", 160));
     // Node eviction: stale buckets do not grow without bound.
     let mut rl = RateLimiter::new(60, 60);
-    for i in 0..10_001 {
+    for i in 0..10_000 {
         assert!(rl.allow(&format!("k{i}"), 1000));
     }
     assert!(rl.allow("fresh", 1000 + 3600));
     assert!(rl.tracked_keys() < 10_001);
+    // Issue #2 defect 3: same-window new keys past cap are refused fail-closed,
+    // while already-tracked keys continue to be evaluated.
+    let mut rl = RateLimiter::new(2, 60);
+    for i in 0..10_000 {
+        assert!(rl.allow(&format!("s{i}"), 1000));
+    }
+    assert!(!rl.allow("overflow-new-key", 1000));
+    assert_eq!(rl.tracked_keys(), 10_000);
+    assert!(rl.allow("s0", 1000));
+    assert!(!rl.allow("s0", 1000));
 }
 
 #[test]
