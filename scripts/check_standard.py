@@ -12,7 +12,7 @@
   10-line windows never exceed quality-baseline.json (ratchet down only,
   same counting method as the cloud/node quality gates).
 """
-import hashlib, json, pathlib, re, sys
+import hashlib, json, pathlib, re, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SYMBOLS = [
@@ -85,14 +85,47 @@ def quality_errors(root, baseline):
     return errs, tot, dup
 
 
-# Self-test: a baseline below actual counts must fail, at/above must pass.
-assert quality_errors(ROOT, {"production_counts": {}, "duplicate_10line_windows": 0})[0], \
-    "self-test failed: zero baseline must flag frozen expect"
+# Self-test on a synthetic fixture (never the live tree: ratcheting the
+# real counts to zero must not break this gate): a baseline below actual
+# counts must fail, at/above must pass.
+with tempfile.TemporaryDirectory() as _td:
+    _src = pathlib.Path(_td) / "crates" / "fixture" / "src"
+    _src.mkdir(parents=True)
+    (_src / "lib.rs").write_text(
+        'pub fn f() { let _ = Some(1).expect("x"); let _ = Some(2).unwrap(); }\n')
+    assert quality_errors(pathlib.Path(_td),
+                          {"production_counts": {}, "duplicate_10line_windows": 0})[0], \
+        "self-test failed: zero baseline must flag fixture expect/unwrap"
+    assert not quality_errors(pathlib.Path(_td), {
+        "production_counts": {"unwrap": 1, "expect": 1},
+        "duplicate_10line_windows": 0})[0], \
+        "self-test failed: adequate baseline must pass fixture"
 _base_path = ROOT / "quality-baseline.json"
 if _base_path.is_file():
-    _errs, _tot, _dup = quality_errors(ROOT, json.loads(_base_path.read_text()))
+    _baseline = json.loads(_base_path.read_text())
+    _errs, _tot, _dup = quality_errors(ROOT, _baseline)
     errors.extend(_errs)
     print(f"quality baseline: {_tot}, duplicate_10line_windows={_dup}")
+    # Ratchet down only (STD-7): when CI passes --base-ref, no baseline
+    # count/cap may exceed the base branch value. Adoption PR (no baseline
+    # on base) is exempt; raising later needs clause+gate change (STD-7).
+    if "--base-ref" in sys.argv:
+        _ref = sys.argv[sys.argv.index("--base-ref") + 1]
+        _show = subprocess.run(
+            ["git", "show", f"{_ref}:quality-baseline.json"],
+            cwd=ROOT, capture_output=True, text=True)
+        if _show.returncode == 0:
+            _old = json.loads(_show.stdout)
+            for _k, _v in _baseline.get("production_counts", {}).items():
+                if _v > _old.get("production_counts", {}).get(_k, 0):
+                    errors.append(
+                        f"quality-baseline {_k} raised {_old.get('production_counts', {}).get(_k, 0)}"
+                        f" -> {_v} vs base (STD-7 ratchet down only)")
+            if _baseline.get("duplicate_10line_windows", 0) > _old.get("duplicate_10line_windows", 0):
+                errors.append("quality-baseline duplicate windows raised vs base (STD-7)")
+            for _f, _cap in _baseline.get("file_line_caps", {}).items():
+                if _cap > _old.get("file_line_caps", {}).get(_f, 800):
+                    errors.append(f"quality-baseline cap {_f} raised vs base (STD-7)")
 
 contracts = (ROOT / "CONTRACTS.md").read_text()
 for needle in ["CORE-10", "Same-rev consumption", "ratchet zero",
