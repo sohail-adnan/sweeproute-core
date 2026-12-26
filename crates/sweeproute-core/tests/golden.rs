@@ -455,3 +455,29 @@ fn core7_chain_registry_pins() {
     assert_eq!(pinned_token_for_chain(1), None);
     assert_eq!(MAX_BATCH_SIZE, 50);
 }
+
+#[test]
+fn core14_u128_bounds_exact_and_overflow_fails_closed() {
+    // Exact at the bound: capped terms split u128::MAX with no loss.
+    let q = quote_split(&req(u128::MAX, 6, 0, 100, 200)).unwrap();
+    assert!(q.sweepable);
+    assert_eq!(q.platform_fee + q.operator_fee + q.net_amount, u128::MAX);
+    assert_eq!(q.platform_bps_fee, u128::MAX.div_ceil(100));
+    assert_eq!(q.operator_fee, u128::MAX.div_ceil(50));
+    // A flat fee at the Solidity decimals cap still fits at the bound.
+    let q = quote_split(&req(u128::MAX, 36, 1_000_000, 100, 200)).unwrap();
+    assert_eq!(q.platform_fee + q.operator_fee + q.net_amount, u128::MAX);
+    // Basis-point helper: exact at one hundred percent, documented
+    // saturation only above it, which capped quotes cannot reach.
+    assert_eq!(ceil_bps_fee(u128::MAX, 10_000), u128::MAX);
+    assert_eq!(ceil_bps_fee(u128::MAX, 10_001), u128::MAX);
+    assert_eq!(ceil_bps_fee(0, 10_000), 0);
+    // Overflow fails closed, never wraps or panics.
+    assert_eq!(
+        compute_flat_fee(1_000_000, 39),
+        Err(CoreError::MathOverflow)
+    );
+    let mut r = req(u128::MAX, 6, 1_000_000, 100, 200);
+    r.customer_pays = true;
+    assert_eq!(quote_split(&r), Err(CoreError::MathOverflow));
+}
