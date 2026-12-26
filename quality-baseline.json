@@ -1,0 +1,12 @@
+{
+  "note": "Ratchet only: lower these numbers as debt is removed; never raise without owner approval in the same reviewed PR that changes the clause and gate (STD-7). First introduction 2026-12-26 for standard parity: production expect 1 is the HMAC any-key-length expect in webhook.rs, frozen here; duplicate windows 0; file cap 800 default in scripts/check_standard.py.",
+  "production_counts": {
+    "unwrap": 0,
+    "expect": 1,
+    "panic": 0,
+    "todo": 0,
+    "unsafe": 0
+  },
+  "file_line_caps": {},
+  "duplicate_10line_windows": 0
+}

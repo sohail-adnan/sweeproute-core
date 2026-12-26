@@ -234,6 +234,53 @@ contracts/cloud/node cite this clause (C13/C14/C22) and must not weaken it.
   or weakening marker naming the clause exempts it
   → `ci_verify_contract_clauses`
 
+## STD — Cross-repo standard adoption (STD-1..STD-10)
+
+Full text: `docs/STANDARD.md`, verbatim in all four repos (byte-identical
+to node at adoption 2026-12-26; cloud/contracts alignment in their own
+PRs of this set). Core is the single implementation the standard points
+at (CORE-10); non-adoption by another repo is stated as non-conforming,
+never claimed as parity.
+
+- `STD-1` node and cloud pin the same exact core revision, adapters hold
+  no money/security rules; a rev skew is a red build in consumers
+  → `ci_standard_gate`
+- `STD-2` constants and the init-code hash pin are mirrored once here
+  from contracts; consumers re-declare none
+  → `core7_deposit_address_under_final_contracts_hash_pin`, `core7_chain_registry_pins`
+- `STD-3` golden salt, deposit and 388-byte `sweepMany` calldata exact
+  and machine-checked from the core production path
+  → `core2_salt_and_calldata_agree_node_cloud_contracts`
+- `STD-4` Solidity ceiling fees, never-seize zero-fee terms, one state
+  vocabulary (CORE-1/CORE-5)
+  → `core1_fee_ceil_matches_solidity_not_rust_floor`, `core5_state_vocabulary_round_trips`
+- `STD-5` native-library matrix parity, WASM checks both feature sets,
+  `url` std-only waiver stated in CORE-10
+  → `ci_wasm32_check`, `ci_wasm32_no_std_check`
+- `STD-6` one vocabulary merchant/invoice/operator, legacy words mapped,
+  stored wire strings unchanged
+  → `core5_state_vocabulary_round_trips`
+- `STD-7` duplication ratchet: each core symbol defined exactly once,
+  duplicate 10-line windows 0, production counts frozen in
+  `quality-baseline.json` (expect 1, the HMAC any-key-length expect)
+  and only ratcheting down, enforced by the standard gate
+  → `ci_standard_gate`
+- `STD-8` `docs/STANDARD.md` byte-identical across repos, clause IDs
+  cited with their repo, verifier parses STD clauses and fails on a
+  deleted STD clause
+  → `ci_verify_contract_clauses`, `ci_standard_gate`
+- `STD-9` aligned quality gates: pinned toolchain, `rustfmt.toml` and
+  `clippy.toml` present (identical to sibling repos at adoption),
+  fmt/clippy/tests/audit/deny/WASM in CI, red gate blocks merge.
+  Remaining non-conformance, stated plainly: CI clippy is
+  `-D warnings` without the pedantic/unwrap/expect/panic deny set;
+  the frozen counts are ratcheted by `quality-baseline.json` instead
+  → `ci_standard_gate`, `ci_verify_contract_clauses`
+- `STD-10` rev-bump procedure contracts to core to node/cloud paired
+  consumption PRs at the same rev, independent review at the exact
+  head; this adoption moves no golden value and no consumer pin
+  → `ci_verify_contract_clauses`
+
 ## Mismatch log (node vs cloud vs contracts — decided, not silent)
 
 1. **Init-code hash pin (stale both Rust sides).** Node and cloud both
