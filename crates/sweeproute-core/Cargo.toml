@@ -1,0 +1,25 @@
+[package]
+name = "sweeproute-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "SweepRoute shared pure core: fees, EVM CREATE2, SSRF policy, webhook signing, state vocabulary. No IO, no secrets, WASM-safe."
+
+[features]
+default = ["std", "serde"]
+# std enables the `url`-crate webhook URL validator. The pure policy math
+# (is_safe_ip, fees, EVM, HMAC, rate limit) builds no_std + alloc.
+std = ["dep:url"]
+serde = ["dep:serde"]
+
+[dependencies]
+thiserror.workspace = true
+subtle.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+tiny-keccak.workspace = true
+hex.workspace = true
+serde = { workspace = true, optional = true }
+url = { workspace = true, optional = true }

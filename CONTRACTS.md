@@ -1,0 +1,150 @@
+# SweepRoute Core — Contracts
+
+Clause-first spec for the shared pure core. Every clause maps to asserting
+tests in `crates/sweeproute-core/tests/golden.rs`; a clause without a test
+is not done. Sources audited 2026-12-26: sweeproute-node `9bc2d7a`,
+sweeproute-cloud `79db2b8`, sweeproute-contracts `4b05fcb`.
+
+Vocabulary (one, everywhere): **merchant** (receives net), **invoice**
+(one payment obligation / deposit address), **operator** (optional fee
+collector). Node tenant/project/payment and cloud invoice wording map
+onto these names; stored wire strings do not change.
+
+## CORE-1 — Fees match Solidity, ceiling rounding
+
+- `quote_split` equals `SweepFactory.quoteSplit`: caps flat ≤ 1_000_000
+  micros ($1.00), platform ≤ 100 bps, operator ≤ 1_500 bps; operator bps
+  without a collector is an error.
+- Bps fees use Solidity `_ceilBpsFee` (ceiling, min 1 unit when amount and
+  bps are non-zero); flat fee uses `computeFlatFee` ceiling.
+- Never seize 100%: zero amount, zero-fee terms (flat = 0 and platform
+  bps = 0, or operator present with 0 operator bps — Solidity C7.E2), or
+  total fees ≥ gross ⇒ `sweepable = false`, `net = 0`.
+- `customer_pays` gross-up (node) quotes a gross whose ceiling-fee split
+  still nets ≥ the requested amount.
+- Exact for any `u128` amount (decomposed multiply, no wrap, no panic).
+- Tests: `core1_fee_golden_vectors_agree_both_sides`,
+  `core1_fee_ceil_matches_solidity_not_rust_floor`,
+  `core1_fee_caps_and_operator_guard`,
+  `core1_customer_pays_gross_up_nets_full_amount`.
+
+## CORE-2 — Salt / CREATE2 / EIP-55 / ABI deterministic
+
+- `derive_salt` = `keccak256(abi.encode(chainId, factory, recipient,
+  operatorCollector, orderId, token, expectedDecimals, flatFeeUsdMicros,
+  platformFeeBps, operatorFeeBps, minGrossAmount))`, identical to
+  `SweepFactory.deriveSalt`.
+- CREATE2 = EIP-1014 / OpenZeppelin `computeAddress`. Golden salt
+  `0x545cb0d8…cdfa5`; golden deposit under the CORE-7 pin
+  `0xd236E1DC5e7Af453357ba92711b7f58C319b909E`; `sweepMany` calldata
+  golden bytes asserted exactly.
+- Mixed-case addresses must carry a valid EIP-55 checksum; all-lower /
+  all-upper accepted. `0x` prefix optional for address/bytes32 parsing.
+- `derive_invoice_order_id` binds merchant + invoice-scope + order id
+  with node's exact `sweeproute:v1:` byte layout (renamed, not rehashed).
+- ABI encoding is pure and never refuses; `validate_sweep_batch` is the
+  separate dispatch guard (non-empty, ≤ 50, every `min_net_amount > 0`).
+- Amounts are `u128`; `uint256` values above `u128::MAX` are out of
+  scope and must be rejected by callers before encoding.
+- Tests: `core2_salt_and_calldata_agree_node_cloud_contracts`,
+  `core2_eip55_checksum_enforced_node_strictness`,
+  `core2_invoice_order_id_binds_merchant_and_scope`,
+  `core7_deposit_address_under_final_contracts_hash_pin`.
+
+## CORE-3 — SSRF blocked-IP/host vectors
+
+- `is_safe_ip`: only globally routable unicast. Blocks loopback, RFC1918,
+  link-local/metadata, CGNAT, multicast, documentation, benchmarking,
+  reserved, this-net, IETF-protocol, 6to4-relay, IPv4-mapped/compatible
+  (even wrapping a public IPv4), NAT64, 6to4, Teredo, ULA, site-local,
+  discard, SRv6, IANA-special `2001::/23`, documentation `3fff::/20`.
+- `validate_webhook_url` (feature `std`, `url` crate): HTTPS only,
+  no userinfo, no single-label/internal-TLD/trailing-dot-internal hosts,
+  no obfuscated/shorthand/hex/octal IPv4. HTTP only via explicit
+  `allow_http` local-testnet opt-in, never a default.
+- Callers must validate every DNS result with `validate_resolved_ips`
+  (non-empty, all safe) and pin connections to those IPs; core does no
+  DNS or IO. Host canonicalisation via `normalize_webhook_host`.
+- Test: `core3_ssrf_blocked_vectors_cloud_set`.
+
+## CORE-4 — Webhook sign/verify
+
+- Header `t=<unix>,v1=<hex HMAC-SHA256>` over `<timestamp>.<raw body>`;
+  verify is constant-time (`subtle`), rejects tamper/wrong secret/
+  malformed headers and timestamps outside tolerance (default 300 s).
+- Retry schedule 30/120/600/3600/21600 s, max 6 attempts, permanent
+  failure dead-letters immediately. Secrets are caller inputs, never stored.
+- Test: `core4_webhook_sign_verify_both_sides`.
+
+## CORE-5 — State enums, one vocabulary
+
+- `InvoiceStatus`: pending → confirming → confirmed → swept (forward
+  only, swept terminal, same-state idempotent).
+- `BatchStatus`: claiming/queued/submitting/submitted/
+  submission_unknown/confirmed/failed.
+- `SweepItemStatus` codes 0–5 mirror `SweepFactory` `STATUS_*` exactly.
+- Wire strings are the already-persisted cloud/Solidity spellings.
+- Test: `core5_state_vocabulary_round_trips`.
+
+## CORE-6 — Errors
+
+- One `CoreError` (`thiserror`, `no_std`); no `String` errors, no panics
+  on adversarial input in the money/parse paths.
+
+## CORE-7 — Constants, single hash pin
+
+- `VERIFIED_INIT_CODE_HASH =
+  0x546f5b5cfb1555857b797e65f501e94e08a7437872a57de88f7156b3673493f2`
+  from sweeproute-contracts `4b05fcb` `CONTRACTS.md` C2.I1 and
+  `test/SweepFactoryGolden.t.sol` (post-#27 extraction, post-#25 escrow).
+  Consumers must not re-declare it or the caps/token pins.
+- Chain/token registry: Base 8453 USDC 6, Base Sepolia 84532 USDC 6,
+  BSC 56 USDT 18, BSC testnet 97 (token unpinned ⇒ no pinned token).
+- Tests: `core7_deposit_address_under_final_contracts_hash_pin`,
+  `core7_chain_registry_pins`.
+
+## CORE-8 — Rate-limit policy math
+
+- Fixed-window per-key limiter, caller-supplied clock, stale-bucket
+  eviction past 10_000 keys (node) so keys cannot grow memory unbounded.
+- Test: `core8_rate_limit_vectors_both_sides`.
+
+## CORE-9 — Pure, WASM-safe, no secrets/IO
+
+- `#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`; native libraries
+  only (`thiserror`, `subtle`, `sha2`/`hmac`, `tiny-keccak`, `hex`,
+  optional `serde`, optional `url` under `std`). No IO, network, clock,
+  randomness, key material, or custody anywhere in the crate.
+- CI proves: fmt, clippy `-D warnings`, tests, `wasm32-unknown-unknown`
+  check (default and `--no-default-features`), `cargo audit` when the
+  advisory DB is reachable.
+- Testnet scope only; nothing here moves money or authorises live use.
+
+## Mismatch log (node vs cloud vs contracts — decided, not silent)
+
+1. **Init-code hash pin (stale both Rust sides).** Node and cloud both
+   pinned `0x676b5e0c…b072`; contracts final is `0x546f5b5c…93f2`
+   (C2.I1). Core pins the contracts value; golden deposit moves
+   `0x886720A2…97AB` → `0xd236E1DC…909E`. Salt/calldata unchanged.
+   Node/cloud must re-pin via core consumption (other lanes).
+2. **Fee rounding (both Rust sides vs Solidity).** Node/cloud used floor
+   bps/flat division; Solidity ceilings. Golden vectors divide exactly,
+   so both passed; on a remainder core is +1 unit per bps fee vs the old
+   Rust quotes. Core follows Solidity (CORE-1).
+3. **Zero-fee terms.** Solidity quotes them unsweepable (C7.E2);
+   node/cloud quoted them sweepable. Core follows Solidity.
+4. **SSRF mapped/compatible IPv6.** Node allowed `::ffff:<public>` by
+   recursing into the IPv4 check and lacked global-unicast/IETF-special/
+   3fff/192.88.99 exclusions; cloud blocked all. Core adopts cloud
+   (fail-closed). A merchant webhook on a mapped address will now be
+   refused by node once it consumes core — intended.
+5. **EIP-55 checksum.** Node rejected bad mixed-case checksums; cloud
+   accepted any case. Core adopts node (stricter).
+6. **`min_net_amount = 0` calldata.** Cloud/contracts golden vector
+   encodes 0; node encoder refused it. Core splits pure encoding from
+   the dispatch guard, preserving both behaviours explicitly.
+7. **Overflow.** Node errored on `u128::MAX` fee math; cloud decomposed.
+   Core decomposes and is exact.
+8. **Crate-name collision.** Cloud already has an internal crate named
+   `sweeproute-core` (`crates/core`). On consumption it must rename its
+   crate or alias this dependency (`package = "sweeproute-core"`).
