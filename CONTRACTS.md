@@ -90,6 +90,8 @@ onto these names; stored wire strings do not change.
 
 - One `CoreError` (`thiserror`, `no_std`); no `String` errors, no panics
   on adversarial input in the money/parse paths.
+- Tests: `core1_fee_caps_and_operator_guard`,
+  `core2_eip55_checksum_enforced_node_strictness`.
 
 ## CORE-7 — Constants, single hash pin
 
@@ -120,6 +122,7 @@ onto these names; stored wire strings do not change.
   `cargo audit`, `cargo deny`, file-size cap, and the standard gate
   (`scripts/check_standard.py`).
 - Testnet scope only; nothing here moves money or authorises live use.
+- CI probes: `ci_wasm32_check`, `ci_wasm32_no_std_check`.
 
 ## CORE-10 — Shared-core standard (Sohail, 2026-12-26)
 
@@ -168,6 +171,8 @@ adapters never contain money rules.
   down only). Core CI runs all of them; removing or weakening a gate is
   a clause change requiring owner approval.
 
+- CI probes: `ci_standard_gate`, `ci_verify_contract_clauses`.
+
 ## CORE-11 — Secrets standard (STD secrets, Sohail 2026-12-26)
 
 Canonical text: `docs/SECRETS.md`, adopted verbatim in all four repos;
@@ -192,6 +197,40 @@ contracts/cloud/node cite this clause (C13/C14/C22) and must not weaken it.
   compromised; rotate/revoke first, then remove, report redacted.
   Deleting a line/commit never substitutes for rotation.
 
+
+- CI probe: `ci_secret_scan_gitleaks`.
+
+## CORE-12 — Verifier gate split: PR gate green-able, Done gate red while OPEN (Sohail, 2026-12-26)
+
+- **Ensures:** `CORE-12.E1`: the required PR check runs
+  `scripts/verify_contracts.py` in PR-gate mode, which reports OPEN
+  clauses without failing on them, so a pull request can go green while
+  clauses remain open; clause weakening (deletion or rename, dropped
+  proof refs, normative text shrink), orphan clauses (a CORE section
+  with no mapped proof, or a missing/trivial proof) and regressions (a
+  closed clause or section reopening) still fail the PR gate against
+  the PR base
+  → `ci_verify_contract_clauses`
+- **Ensures:** `CORE-12.E2`: a separate Done-gate workflow runs the
+  verifier in done-gate mode on pushes to main, on a daily schedule
+  and on manual dispatch, never on pull requests and never as a
+  required merge check; it is red while any OPEN clause remains and
+  green only when no OPEN clause remains, so Done stays blocked
+  without blocking merges
+  → `ci_verify_contract_clauses`
+- **Ensures:** `CORE-12.E3`: the verifier self-test fixtures prove the
+  split at the exact head: PR gate passes with an OPEN clause present,
+  Done gate fails with an OPEN clause present, and weakening,
+  regression and orphan fixtures fail; the verifier also fails if the
+  PR workflow stops running PR-gate mode or the Done-gate workflow is
+  deleted, weakened or given a pull-request trigger
+  → `ci_verify_contract_clauses`
+- **Failure/Rollback:** `CORE-12.F1`: weakening either gate, deleting
+  the Done-gate workflow, or removing an OPEN marker without proof at
+  the exact head to make a check pass is a contract failure; restore
+  the gate and the marker, and only an explicit owner-approved removal
+  or weakening marker naming the clause exempts it
+  → `ci_verify_contract_clauses`
 
 ## Mismatch log (node vs cloud vs contracts — decided, not silent)
 
