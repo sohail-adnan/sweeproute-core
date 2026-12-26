@@ -101,7 +101,15 @@ onto these names; stored wire strings do not change.
   `test/SweepFactoryGolden.t.sol` (post-#27 extraction, post-#25 escrow).
   Consumers must not re-declare it or the caps/token pins.
 - Chain/token registry: Base 8453 USDC 6, Base Sepolia 84532 USDC 6,
-  BSC 56 USDT 18, BSC testnet 97 (token unpinned ⇒ no pinned token).
+  BSC 56 USDT 18, BSC testnet 97 USDT 18 pinned
+  `0x337610d27c682E347C9cD60BD4b3b107C9d34dDd` (official BNB Chain
+  listing, bnbchain.org opBNB guide L1 table; on-chain symbol `USDT`,
+  name `USDT Token`, 18 decimals verified 2026-12-26, chain 97).
+  Pinning the token enables nothing by itself: the BSC testnet factory
+  stays env-pinned (`BSC_TESTNET_FACTORY`) and zero/unset until the
+  factory is deployed and proven, so no invoice can be created or
+  swept on chain 97 from this pin alone. Consumers take the pin from
+  core at the same rev; they must not re-declare it.
 - Tests: `core7_deposit_address_under_final_contracts_hash_pin`,
   `core7_chain_registry_pins`.
 
