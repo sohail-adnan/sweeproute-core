@@ -30,9 +30,31 @@ CIs, and fail their builds on any reimplementation of a core symbol
 above is the bootstrap revision; consumers pin the current reviewed
 `main` revision, the same one on both sides.
 
-Features: `std` (default; enables the `url`-crate webhook URL validator)
-and `serde` (default; derives on state enums). For a bare WASM/no-std
-build: `default-features = false`.
+Features (clause CORE-13): each optional module has one feature with
+the same name as the module, and a module whose feature is off is not
+compiled and does not pull its dependencies into the build. The
+registry in `src/registry.rs` is the single list of modules, and
+runtime configuration can disable a compiled module but can never
+enable a module that was not compiled in.
+
+| Feature | Module | Clause | External dependencies |
+| --- | --- | --- | --- |
+| `fees` | fee quote mathematics | CORE-1 | none |
+| `evm` | salt, CREATE2, EIP-55, ABI encoding | CORE-2 | `tiny-keccak`, `hex` |
+| `ssrf` | SSRF policy mathematics | CORE-3 | none |
+| `ssrf-url` | `url`-crate webhook URL validator | CORE-3 | `url` |
+| `webhook` | webhook signing and retry policy | CORE-4 | `hmac`, `sha2`, `subtle`, `hex` |
+| `state` | merchant and invoice state vocabulary | CORE-5 | none |
+| `state-serde` | serde derives on the state enums | CORE-5 | `serde` |
+| `ratelimit` | fixed-window rate-limit policy | CORE-8 | none |
+| `full` | every module above | CORE-13 | all of the above |
+
+The foundation modules `constants`, `errors` and `registry` are always
+compiled. The default feature set is `full`, so existing consumers keep
+the same API. The legacy names `std` and `serde` still work as aliases
+for `ssrf-url` and `state-serde`. A smaller build names only the
+modules it wants, for example `default-features = false` with
+`features = ["fees"]` for the money rules alone.
 
 Note: sweeproute-cloud's internal `crates/core` is also named
 `sweeproute-core`; rename it or alias this dependency on consumption

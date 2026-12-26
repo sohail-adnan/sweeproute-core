@@ -7,19 +7,54 @@ license.workspace = true
 publish = false
 description = "SweepRoute shared pure core: fees, EVM CREATE2, SSRF policy, webhook signing, state vocabulary. No IO, no secrets, WASM-safe."
 
+# Modular feature registry (clause CORE-13, src/registry.rs is the single
+# list). Each optional module has one feature with the same name as the
+# module. A module whose feature is off is not compiled and its external
+# dependencies are excluded from the build. The foundation modules
+# constants, errors and registry are always compiled.
+#
+# The default set enables every module, so existing consumers keep the
+# same API. A smaller build uses --no-default-features and names only
+# the modules it wants, for example --no-default-features --features fees.
 [features]
-default = ["std", "serde"]
-# std enables the `url`-crate webhook URL validator. The pure policy math
-# (is_safe_ip, fees, EVM, HMAC, rate limit) builds no_std + alloc.
-std = ["dep:url"]
-serde = ["dep:serde"]
+default = ["full"]
+full = ["fees", "evm", "ssrf", "webhook", "state", "ratelimit", "std", "serde"]
+# Optional modules, one feature per module.
+fees = []
+evm = ["dep:tiny-keccak", "dep:hex"]
+ssrf = []
+webhook = ["dep:hmac", "dep:sha2", "dep:subtle", "dep:hex"]
+state = []
+ratelimit = []
+# Optional capabilities inside a module. ssrf-url adds the `url`-crate
+# webhook URL validator to the ssrf policy math, and state-serde adds
+# serde derives to the state vocabulary.
+ssrf-url = ["ssrf", "dep:url"]
+state-serde = ["state", "dep:serde"]
+# Legacy aliases kept for existing consumers. std enables the ssrf-url
+# validator, and serde enables the state-serde derives. A consumer that
+# wants ssrf or state off builds with --no-default-features and does
+# not name these aliases.
+std = ["ssrf-url"]
+serde = ["state-serde"]
 
 [dependencies]
 thiserror.workspace = true
-subtle.workspace = true
-sha2.workspace = true
-hmac.workspace = true
-tiny-keccak.workspace = true
-hex.workspace = true
+subtle = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+hmac = { workspace = true, optional = true }
+tiny-keccak = { workspace = true, optional = true }
+hex = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
+
+# The golden and invariant suites exercise every module together, so
+# they only build with the full feature set. The modular suite in
+# tests/modular.rs compiles under every feature combination.
+[[test]]
+name = "golden"
+required-features = ["full"]
+
+[[test]]
+name = "invariants"
+required-features = ["full"]

@@ -242,6 +242,51 @@ contracts/cloud/node cite this clause (C13/C14/C22) and must not weaken it.
   or weakening marker naming the clause exempts it
   → `ci_verify_contract_clauses`
 
+## CORE-13 — Modular feature registry, off means excluded (Sohail, 2026-12-27)
+
+Every optional module in this crate has one Cargo feature with the same
+name as the module, and the registry in `src/registry.rs` is the single
+list of those modules. The foundation modules `constants`, `errors` and
+`registry` are always compiled because every optional module depends on
+them and they carry no optional dependency beyond `thiserror`.
+
+- **Ensures:** `CORE-13.E1`: the optional modules are exactly `fees`
+  (CORE-1), `evm` (CORE-2), `ssrf` (CORE-3), `webhook` (CORE-4),
+  `state` (CORE-5) and `ratelimit` (CORE-8), each listed once in the
+  registry with its feature name, its clause and its external
+  dependencies, and the registry never lists a module twice
+  → `core13_registry_lists_every_module_once`
+- **Ensures:** `CORE-13.E2`: a module whose feature is off is not
+  compiled and its external dependencies are excluded from the build,
+  so a `fees`-only build contains no `hmac`, `sha2`, `subtle`,
+  `tiny-keccak`, `hex`, `url` or `serde`, a `webhook`-only build
+  contains no `tiny-keccak` or `url`, and the minimal build contains
+  no optional dependency at all; the default build still enables every
+  module so existing consumers keep the same API
+  → `ci_modular_feature_matrix`
+- **Ensures:** `CORE-13.E3`: runtime configuration can disable a
+  compiled module and can never enable a module that was not compiled,
+  because enabling an absent module returns
+  `CoreError::ModuleNotCompiled` and leaves the module disabled
+  → `core13_runtime_disable_never_enables_absent`
+- **Ensures:** `CORE-13.E4`: the money rules still exist exactly once
+  in `fees` and a `fees`-only build still reproduces the contracts
+  golden fee vectors exactly, so turning other modules off changes no
+  fee result
+  → `core13_fees_only_golden_vector`
+- **Ensures:** `CORE-13.E5`: the legacy feature names keep working as
+  documented aliases, where `std` enables the `ssrf-url` validator and
+  `serde` enables the `state-serde` derives, and a consumer that wants
+  a module off builds with `--no-default-features` and names only the
+  modules it wants
+  → `ci_modular_feature_matrix`
+- **Failure/Rollback:** `CORE-13.F1`: adding a module without a feature
+  and a registry entry, letting an off module pull its dependencies
+  back in, or letting runtime configuration enable an absent module is
+  a contract failure; the registry gate fails the build and the fix is
+  to restore the feature gate, never to weaken this clause
+  → `ci_modular_feature_matrix`
+
 ## STD — Cross-repo standard adoption (STD-1..STD-10)
 
 Full text: `docs/STANDARD.md`, verbatim in all four repos (byte-identical
