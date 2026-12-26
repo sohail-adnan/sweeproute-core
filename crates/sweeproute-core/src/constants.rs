@@ -32,9 +32,16 @@ pub const MAX_BATCH_SIZE: usize = 50;
 pub const BASE_MAINNET_USDC: &str = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 pub const BASE_SEPOLIA_USDC: &str = "0x036CbD53842c5426634e7929541eC2318f3dCF7e";
 pub const BSC_MAINNET_USDT: &str = "0x55d398326f99059fF775485246999027B3197955";
+/// BSC testnet (chain 97) faucet USDT, 18 decimals (CORE-7). Source:
+/// official BNB Chain listing (bnbchain.org opBNB guide, L1 token table:
+/// "USDT Token | USDT | 18 | 0x3376…4dDd"); on-chain symbol/name/decimals
+/// verified 2026-12-26. Testnet only — never a mainnet token. Pinning it
+/// enables nothing alone: the factory stays env-pinned and unset/zero
+/// until deployed and proven on chain 97.
+pub const BSC_TESTNET_USDT: &str = "0x337610d27c682E347C9cD60BD4b3b107C9d34dDd";
 
-/// One pinned v1 chain/token pair. `token_address` is empty only for BSC
-/// testnet, whose token must be env-pinned by the operator before use.
+/// One pinned v1 chain/token pair. Every v1 chain pins its token here;
+/// factories stay env-pinned per deployment (`factory_env_var`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChainConfig {
     pub chain_id: u64,
@@ -80,7 +87,7 @@ pub const SUPPORTED_CHAINS: &[ChainConfig] = &[
         name: "BNB Smart Chain Testnet",
         standard: "BEP-20",
         token_symbol: "USDT",
-        token_address: "",
+        token_address: BSC_TESTNET_USDT,
         token_decimals: 18,
         factory_env_var: "BSC_TESTNET_FACTORY",
     },
@@ -91,7 +98,7 @@ pub fn find_chain(chain_id: u64) -> Option<&'static ChainConfig> {
 }
 
 /// Strictly allowlisted `(token_address, symbol, decimals)` for a v1 chain.
-/// `None` for unsupported chains and for BSC testnet (no pinned token yet).
+/// `None` only for unsupported chains.
 pub fn pinned_token_for_chain(chain_id: u64) -> Option<(&'static str, &'static str, u8)> {
     let chain = find_chain(chain_id)?;
     if chain.token_address.is_empty() {

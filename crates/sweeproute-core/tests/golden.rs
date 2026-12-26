@@ -444,7 +444,14 @@ fn core7_chain_registry_pins() {
         pinned_token_for_chain(56),
         Some((BSC_MAINNET_USDT, "USDT", 18))
     );
-    assert_eq!(pinned_token_for_chain(97), None); // token not pinned yet
+    assert_eq!(
+        pinned_token_for_chain(97),
+        Some((BSC_TESTNET_USDT, "USDT", 18))
+    );
+    assert_eq!(
+        BSC_TESTNET_USDT,
+        "0x337610d27c682E347C9cD60BD4b3b107C9d34dDd"
+    );
     assert_eq!(pinned_token_for_chain(1), None);
     assert_eq!(MAX_BATCH_SIZE, 50);
 }
