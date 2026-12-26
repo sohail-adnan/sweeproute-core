@@ -723,14 +723,19 @@ fn core8_prop_rate_limiter_admits_refuses_recovers_and_isolates() {
         assert!(!rl.allow(&key_a, w1));
     }
 
-    // Stale-bucket eviction past 10_000 keys when advancing windows.
+    // Stale-bucket eviction and fail-closed cap at `MAX_TRACKED_KEYS` (10_000).
     // `ratelimit.rs` retains entries with `bucket_window >= window.saturating_sub(1)`
-    // whenever `buckets.len() > 10_000`.
+    // and refuses new keys once `buckets.len() >= 10_000` in the same window.
     let mut rl = RateLimiter::new(5, 60);
-    for i in 0..10_005 {
+    for i in 0..10_000 {
         assert!(rl.allow(&format!("ip-{i}"), 0));
     }
-    assert!(rl.tracked_keys() > 10_000);
+    assert_eq!(rl.tracked_keys(), 10_000);
+    // New key in the same window is refused fail-closed at the cap.
+    assert!(!rl.allow("ip-10000", 0));
+    assert_eq!(rl.tracked_keys(), 10_000);
+    // Existing key in the same window is still admitted under its limit.
+    assert!(rl.allow("ip-0", 0));
     // Advancing to window 2 (120s / 60s) makes window 0 stale (0 < 2 - 1),
     // so stale buckets are evicted and the fresh key is admitted.
     assert!(rl.allow("fresh", 120));
