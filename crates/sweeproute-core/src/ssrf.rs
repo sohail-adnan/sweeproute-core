@@ -15,16 +15,16 @@
 //! caller (node pins; Workers cannot). Callers MUST validate every
 //! resolved IP with [`validate_resolved_ips`] and connect only to those.
 
-#[cfg(feature = "std")]
+#[cfg(feature = "ssrf-url")]
 use alloc::format;
 use alloc::string::String;
-#[cfg(feature = "std")]
+#[cfg(feature = "ssrf-url")]
 use alloc::string::ToString;
-#[cfg(feature = "std")]
+#[cfg(feature = "ssrf-url")]
 use alloc::vec::Vec;
 use core::net::{IpAddr, Ipv4Addr};
 
-#[cfg(feature = "std")]
+#[cfg(feature = "ssrf-url")]
 use crate::errors::CoreError;
 
 /// Returns true iff `ip` is a globally routable unicast address and does not embed a blocked IPv4.
@@ -114,7 +114,7 @@ fn is_safe_ipv4(v4: Ipv4Addr) -> bool {
         && !is_reserved
 }
 
-#[cfg(feature = "std")]
+#[cfg(feature = "ssrf-url")]
 fn looks_like_obfuscated_ipv4(host: &str) -> bool {
     let parts: Vec<&str> = host.split('.').collect();
     if parts.is_empty() || parts.len() > 4 {
@@ -137,7 +137,7 @@ fn looks_like_obfuscated_ipv4(host: &str) -> bool {
     all_numeric_ish
 }
 
-#[cfg(feature = "std")]
+#[cfg(feature = "ssrf-url")]
 const BLOCKED_TLDS: [&str; 16] = [
     "localhost",
     "local",
@@ -172,14 +172,14 @@ pub fn validate_resolved_ips(ips: &[IpAddr]) -> bool {
 
 /// Validates an outbound webhook URL using the `url` crate (no hand-rolled
 /// URL parser). HTTPS only.
-#[cfg(feature = "std")]
+#[cfg(feature = "ssrf-url")]
 pub fn validate_webhook_url(raw: &str) -> Result<url::Url, CoreError> {
     validate_webhook_url_with_policy(raw, false)
 }
 
 /// As [`validate_webhook_url`]; `allow_http` is an explicit local
 /// testnet/dev opt-in (node `ALLOW_INSECURE_HTTP_WEBHOOKS`), never a default.
-#[cfg(feature = "std")]
+#[cfg(feature = "ssrf-url")]
 pub fn validate_webhook_url_with_policy(
     raw: &str,
     allow_http: bool,

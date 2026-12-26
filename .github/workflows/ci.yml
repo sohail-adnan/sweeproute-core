@@ -43,6 +43,34 @@ jobs:
       - name: ci_wasm32_no_std_check
         run: cargo check -p sweeproute-core --locked --target wasm32-unknown-unknown --no-default-features
 
+      - name: ci_modular_feature_matrix
+        run: |
+          python3 scripts/check_modular.py --self-test
+          python3 scripts/check_modular.py
+          # Minimal build: foundation only, no optional module.
+          cargo check -p sweeproute-core --locked --no-default-features
+          cargo test -p sweeproute-core --locked --no-default-features --test modular
+          # Each optional module alone must compile and pass the registry tests.
+          for module in fees evm ssrf webhook state ratelimit; do
+            cargo check -p sweeproute-core --locked --no-default-features --features "$module"
+            cargo test -p sweeproute-core --locked --no-default-features --features "$module" --test modular
+          done
+          # Off means excluded: dependency trees must not contain the
+          # external crates of modules that are switched off (CORE-13.E2).
+          cargo tree -p sweeproute-core --locked --no-default-features --prefix none > /tmp/tree-minimal.txt
+          cargo tree -p sweeproute-core --locked --no-default-features --features fees --prefix none > /tmp/tree-fees.txt
+          cargo tree -p sweeproute-core --locked --no-default-features --features webhook --prefix none > /tmp/tree-webhook.txt
+          for dep in hmac sha2 subtle tiny-keccak hex url serde; do
+            if grep -q "^$dep v" /tmp/tree-minimal.txt; then echo "FAIL minimal build contains $dep"; exit 1; fi
+            if grep -q "^$dep v" /tmp/tree-fees.txt; then echo "FAIL fees-only build contains $dep"; exit 1; fi
+          done
+          for dep in tiny-keccak url serde; do
+            if grep -q "^$dep v" /tmp/tree-webhook.txt; then echo "FAIL webhook-only build contains $dep"; exit 1; fi
+          done
+          grep -q "^hmac v" /tmp/tree-webhook.txt
+          # Minimal and fees-only builds stay WASM-safe.
+          cargo check -p sweeproute-core --locked --target wasm32-unknown-unknown --no-default-features --features fees
+
       - name: audit
         run: |
           cargo install --locked cargo-audit --version 0.23.0

@@ -39,4 +39,8 @@ pub enum CoreError {
     BlockedWebhookUrl(String),
     #[error("unknown status: {0}")]
     UnknownStatus(String),
+    #[error("module {0} was not compiled into this build and cannot be enabled at runtime")]
+    ModuleNotCompiled(&'static str),
+    #[error("unknown module: {0}")]
+    UnknownModule(String),
 }

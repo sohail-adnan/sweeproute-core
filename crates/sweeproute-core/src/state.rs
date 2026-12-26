@@ -9,8 +9,8 @@ use alloc::string::ToString;
 macro_rules! status_enum {
     ($name:ident, $(($variant:ident, $wire:literal)),+ $(,)?) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-        #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-        #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+        #[cfg_attr(feature = "state-serde", derive(serde::Serialize, serde::Deserialize))]
+        #[cfg_attr(feature = "state-serde", serde(rename_all = "snake_case"))]
         pub enum $name {
             $($variant),+
         }
@@ -72,8 +72,8 @@ status_enum!(
 // Per-item on-chain sweep outcome, mirroring `SweepFactory` STATUS_*
 // constants 0..=5 exactly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "state-serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "state-serde", serde(rename_all = "snake_case"))]
 pub enum SweepItemStatus {
     Swept,
     Empty,
