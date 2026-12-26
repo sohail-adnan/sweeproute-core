@@ -115,10 +115,58 @@ onto these names; stored wire strings do not change.
   only (`thiserror`, `subtle`, `sha2`/`hmac`, `tiny-keccak`, `hex`,
   optional `serde`, optional `url` under `std`). No IO, network, clock,
   randomness, key material, or custody anywhere in the crate.
-- CI proves: fmt, clippy `-D warnings`, tests, `wasm32-unknown-unknown`
-  check (default and `--no-default-features`), `cargo audit` when the
-  advisory DB is reachable.
+- CI proves the CORE-10 aligned gates: fmt, clippy `-D warnings`, tests,
+  `wasm32-unknown-unknown` check (default and `--no-default-features`),
+  `cargo audit`, `cargo deny`, file-size cap, and the standard gate
+  (`scripts/check_standard.py`).
 - Testnet scope only; nothing here moves money or authorises live use.
+
+## CORE-10 — Shared-core standard (Sohail, 2026-12-26)
+
+This crate is the single standard source for SweepRoute money/security
+logic. Platform adapters (node Axum/Postgres, cloud Worker/D1) may differ;
+adapters never contain money rules.
+
+- **Exists exactly once here:** fee math (CORE-1), salt/CREATE2/hash pin
+  (CORE-2/CORE-7), SSRF policy (CORE-3), webhook signing (CORE-4), state
+  vocabulary (CORE-5), rate-limit policy (CORE-8). Contracts constants and
+  golden vectors are the Solidity side of the same standard.
+- **Same-rev consumption:** `sweeproute-node` and `sweeproute-cloud` pin
+  the identical core git revision, bump it in paired PRs, and run the
+  golden-vector tests in both CIs. A rev skew between node and cloud is a
+  red build, never a tolerated drift. Never track `main`.
+- **One vocabulary:** merchant / invoice / operator everywhere (CORE-5);
+  tenant/project/payment wording maps onto these names, stored wire
+  strings do not change.
+- **Duplication gate, ratchet zero:** node and cloud CI must fail if a
+  core symbol (`quote_split`, `ceil_bps_fee`, `compute_flat_fee`,
+  `derive_salt`, `compute_create2_address`, `derive_deposit_address`,
+  `parse_address`, `format_eip55`, `encode_sweep_many_calldata`,
+  `is_safe_ip`, `validate_webhook_url`, `sign_webhook`, `verify_webhook`,
+  `RateLimiter`, `VERIFIED_INIT_CODE_HASH`) is reimplemented or
+  re-declared outside this crate; the allowed count is zero, not a
+  baseline that can grow. A new duplicate is a red build, same as clause
+  weakening. Core CI proves each symbol is defined exactly once here
+  (`scripts/check_standard.py`).
+- **Clause wording aligned:** CORE-1…CORE-10 wording here is canonical.
+  Node/cloud/contracts clauses covering the same behaviour cite the
+  CORE-n id and must not weaken it; a wording or behaviour change lands
+  in core first, then consumers re-pin.
+- **Native-library matrix parity or explicit WASM waiver:** every core
+  dependency must build `no_std`+`alloc` and `wasm32-unknown-unknown`, or
+  carry an explicit waiver below and be feature-gated off the WASM path.
+  Current matrix: `thiserror`, `subtle`, `sha2`, `hmac`, `tiny-keccak`,
+  `hex`, optional `serde` — all WASM/no-std clean. Waiver: `url`
+  (webhook URL validator) is `std`-only behind the `std` feature; the
+  pure policy math builds and is tested without it. Node and cloud use
+  the same matrix for shared logic; a platform-only library stays in the
+  adapter, never in a copied money rule.
+- **Quality gates aligned** across core/node/cloud/contracts: fmt,
+  clippy `-D warnings`, tests, WASM check where applicable,
+  `cargo audit`, `cargo deny` (licenses/advisories/bans/sources,
+  `deny.toml`), and a file-size cap (`.rs` files ≤ 800 lines, ratchet
+  down only). Core CI runs all of them; removing or weakening a gate is
+  a clause change requiring owner approval.
 
 ## Mismatch log (node vs cloud vs contracts — decided, not silent)
 

@@ -5,7 +5,7 @@ encoding, SSRF policy, webhook HMAC signing, fixed-window rate limiting,
 and the merchant/invoice state vocabulary — one implementation instead of
 the copies that lived in `sweeproute-node` and `sweeproute-cloud`.
 
-`CONTRACTS.md` is the clause-first spec (CORE-1…CORE-9) with the
+`CONTRACTS.md` is the clause-first spec (CORE-1…CORE-10) with the
 node/cloud/contracts mismatch log. Golden vectors in
 `crates/sweeproute-core/tests/golden.rs` are imported from both Rust
 sides and from `sweeproute-contracts`.
@@ -21,6 +21,14 @@ Pin an exact revision; never track `main` for money-path code. Current bootstrap
 [dependencies]
 sweeproute-core = { git = "https://github.com/sohail-adnan/sweeproute-core", rev = "fc7c0a4524d05f302f45ca3f08acc2d9f83d07ad" }
 ```
+
+Standard (CORE-10, Sohail 2026-12-26): this crate is the single source
+for SweepRoute money/security logic. Node and cloud must pin the
+identical revision, bump it in paired PRs, run the golden tests in both
+CIs, and fail their builds on any reimplementation of a core symbol
+(ratchet zero). One vocabulary: merchant / invoice / operator. The pin
+above is the bootstrap revision; consumers pin the current reviewed
+`main` revision, the same one on both sides.
 
 Features: `std` (default; enables the `url`-crate webhook URL validator)
 and `serde` (default; derives on state enums). For a bare WASM/no-std

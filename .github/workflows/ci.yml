@@ -36,3 +36,11 @@ jobs:
         run: |
           cargo install --locked cargo-audit
           cargo audit
+
+      - name: deny (licenses/advisories/bans/sources, CORE-10)
+        run: |
+          cargo install --locked cargo-deny
+          cargo deny --locked check licenses advisories bans sources
+
+      - name: standard gate (file-size cap + core symbols once, CORE-10)
+        run: python3 scripts/check_standard.py
