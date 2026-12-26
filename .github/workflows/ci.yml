@@ -45,12 +45,12 @@ jobs:
 
       - name: audit
         run: |
-          cargo install --locked cargo-audit
-          cargo audit
+          cargo install --locked cargo-audit --version 0.23.0
+          cargo audit --deny warnings
 
       - name: deny (licenses/advisories/bans/sources, CORE-10)
         run: |
-          cargo install --locked cargo-deny
+          cargo install --locked cargo-deny --version 0.22.3
           cargo deny --locked check licenses advisories bans sources
 
       - name: ci_standard_gate

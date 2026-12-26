@@ -166,10 +166,12 @@ adapters never contain money rules.
   adapter, never in a copied money rule.
 - **Quality gates aligned** across core/node/cloud/contracts: fmt,
   clippy `-D warnings`, tests, WASM check where applicable,
-  `cargo audit`, `cargo deny` (licenses/advisories/bans/sources,
-  `deny.toml`), and a file-size cap (`.rs` files ≤ 800 lines, ratchet
-  down only). Core CI runs all of them; removing or weakening a gate is
-  a clause change requiring owner approval.
+  `cargo audit --deny warnings`, `cargo deny` (licenses/advisories/bans/sources,
+  `deny.toml`), `rust-toolchain.toml` pinning `1.95.0` with `rustfmt`,
+  `clippy`, and `wasm32-unknown-unknown` target, version-pinned
+  `cargo-audit` and `cargo-deny` installs in CI, and a file-size cap
+  (`.rs` files ≤ 800 lines, ratchet down only). Core CI runs all of them;
+  removing or weakening a gate is a clause change requiring owner approval.
 
 - CI probes: `ci_standard_gate`, `ci_verify_contract_clauses`.
 
