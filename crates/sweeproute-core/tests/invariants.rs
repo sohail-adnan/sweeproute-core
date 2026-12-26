@@ -1,7 +1,4 @@
 //! Property-style / invariant tests for `sweeproute-core` (clauses CORE-1..CORE-8).
-//!
-//! Uses a deterministic in-file LCG (no external RNG dependency) to sweep wide
-//! input ranges and assert algebraic, security, and state-machine invariants.
 
 use core::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use sweeproute_core::constants::{
@@ -26,7 +23,6 @@ use sweeproute_core::webhook::{
 };
 use sweeproute_core::CoreError;
 
-/// Deterministic 64-bit LCG for reproducible property sweeps without extra crates.
 struct Lcg(u64);
 
 impl Lcg {
@@ -90,8 +86,6 @@ fn non_zero_bytes<const N: usize>(rng: &mut Lcg) -> [u8; N] {
     b
 }
 
-// CORE-1: Fee math invariants
-
 #[test]
 fn core1_prop_ceil_bps_fee_exact_and_monotone() {
     let mut rng = Lcg::new(0xC0DE_0001);
@@ -112,7 +106,6 @@ fn core1_prop_ceil_bps_fee_exact_and_monotone() {
             assert!(fee >= 1, "non-zero bps on non-zero amount must be >= 1");
             assert!(fee <= amount, "bps <= 15% must never exceed amount");
 
-            // Exactness via decomposed check (no u128 overflow even near u128::MAX).
             let q = amount / BPS_DENOMINATOR;
             let r = amount % BPS_DENOMINATOR;
             let expected = q * u128::from(bps) + (r * u128::from(bps)).div_ceil(BPS_DENOMINATOR);
@@ -124,8 +117,6 @@ fn core1_prop_ceil_bps_fee_exact_and_monotone() {
                 assert!((fee - 1) * BPS_DENOMINATOR < exact_num);
             }
         }
-
-        // Monotonicity in amount and bps.
         let higher_amount = amount.saturating_add(u128::from(rng.range_u64(1, 10_000)));
         assert!(ceil_bps_fee(higher_amount, bps) >= fee);
         if bps < MAX_OPERATOR_FEE_BPS {
@@ -276,8 +267,6 @@ fn core1_prop_customer_pays_gross_up_nets_requested_amount() {
             q.net_amount + q.platform_fee + q.operator_fee,
             q.gross_amount
         );
-
-        // Minimality: one unit less gross cannot net >= requested amount.
         let prev = quote_split(&SplitRequest {
             amount: q.gross_amount - 1,
             customer_pays: false,
@@ -287,8 +276,6 @@ fn core1_prop_customer_pays_gross_up_nets_requested_amount() {
         assert!(!prev.sweepable || prev.net_amount < amount);
     }
 }
-
-// CORE-2 & CORE-7: Salt / CREATE2 / EIP-55 / Batch guard invariants
 
 #[test]
 fn core2_prop_salt_and_deposit_address_bind_every_field() {
@@ -484,15 +471,11 @@ fn core3_prop_is_safe_ip_blocks_all_non_global_v4_and_v6() {
     for _ in 0..2_000 {
         let v4 = Ipv4Addr::from(rng.next_u64() as u32);
         assert_eq!(is_safe_ip(IpAddr::V4(v4)), ref_is_public_ipv4(v4), "{v4}");
-
-        // IPv4-mapped and IPv4-compatible IPv6 must ALWAYS be rejected, even for public IPv4.
         assert!(!is_safe_ip(IpAddr::V6(v4.to_ipv6_mapped())));
         #[allow(deprecated)]
         let compat = v4.to_ipv6_compatible();
         assert!(!is_safe_ip(IpAddr::V6(compat)));
     }
-
-    // Blocked IPv6 families with randomized host bits.
     for _ in 0..500 {
         let hi = rng.next_u64();
         let lo = rng.next_u64();
