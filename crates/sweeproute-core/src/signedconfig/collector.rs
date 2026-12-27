@@ -238,6 +238,27 @@ pub struct CollectorPolicy {
     audit: Vec<CollectorAuditEntry>,
 }
 
+/// Signature check only, no state: adapters use it to tell exact
+/// re-delivery of an already accepted change (idempotent) from a
+/// tampered repeat (rejected) without duplicating verification.
+pub fn verify_collector_change(
+    c: &PlatformCollectorChange,
+    sig: &[u8],
+    pinned: &dyn Fn(&str) -> Option<[u8; 32]>,
+) -> Result<(), CollectorError> {
+    if sig.is_empty() {
+        return Err(CollectorError::Unsigned);
+    }
+    let pk = pinned(&c.key_id).ok_or(CollectorError::UnknownKey)?;
+    let vk = VerifyingKey::from_bytes(&pk).map_err(|_| CollectorError::UnknownKey)?;
+    let bytes: [u8; 64] = sig.try_into().map_err(|_| CollectorError::BadSignature)?;
+    vk.verify_strict(
+        &collector_canonical_bytes(c),
+        &Signature::from_bytes(&bytes),
+    )
+    .map_err(|_| CollectorError::BadSignature)
+}
+
 impl CollectorPolicy {
     /// A policy starting from the operator's pinned factory pair.
     pub fn new(
@@ -332,23 +353,13 @@ impl CollectorPolicy {
         pinned: &dyn Fn(&str) -> Option<[u8; 32]>,
         now: u64,
     ) -> Result<CollectorAuditEntry, CollectorError> {
-        if sig.is_empty() {
-            return Err(CollectorError::Unsigned);
-        }
         if c.operator_id != self.operator_id {
             return Err(CollectorError::WrongOperator);
         }
         if c.chain_id != self.chain_id {
             return Err(CollectorError::WrongChain);
         }
-        let pk = pinned(&c.key_id).ok_or(CollectorError::UnknownKey)?;
-        let vk = VerifyingKey::from_bytes(&pk).map_err(|_| CollectorError::UnknownKey)?;
-        let bytes: [u8; 64] = sig.try_into().map_err(|_| CollectorError::BadSignature)?;
-        vk.verify_strict(
-            &collector_canonical_bytes(&c),
-            &Signature::from_bytes(&bytes),
-        )
-        .map_err(|_| CollectorError::BadSignature)?;
+        verify_collector_change(&c, sig, pinned)?;
         if c.epoch <= self.highest_epoch {
             return Err(CollectorError::EpochRollback);
         }

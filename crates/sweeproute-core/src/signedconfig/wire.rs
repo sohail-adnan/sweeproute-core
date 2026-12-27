@@ -14,7 +14,9 @@ use alloc::{
 
 use serde::{Deserialize, Serialize};
 
+use super::collector::PlatformCollectorChange;
 use super::{FeePolicy, FeeTerms, MerchantOverride, RevocationMode, SignedConfig, VolumeTier};
+use crate::evm::{format_eip55, parse_address};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -140,7 +142,97 @@ pub struct WireConfig {
     pub revocation_second_approver: String,
     pub fee_policy: WireFeePolicy,
     pub flags: u64,
+    /// Optional signed platform collector change (CORE-18). Absent
+    /// on ordinary configs; when present the node verifies it first
+    /// and a rejection refuses the whole wire fail-closed. It is
+    /// signed separately over its own canonical bytes, so it never
+    /// changes the signed-config canonical form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collector_change: Option<WireCollectorChange>,
     pub signature_hex: String,
+}
+
+/// Wire JSON form of one signed platform collector change
+/// (CORE-18). Conversion only; `collector::CollectorPolicy` and the
+/// policy decide. The signing key is named by secret manager
+/// reference only, never a value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WireCollectorChange {
+    pub key_id: String,
+    pub operator_id: String,
+    pub chain_id: u64,
+    pub epoch: u64,
+    pub issued_at: u64,
+    pub effective_at: u64,
+    pub old_factory: String,
+    pub old_collector: String,
+    pub new_factory: String,
+    pub new_collector: String,
+    pub flat_micros: u32,
+    pub platform_bps: u16,
+    pub requested_by: String,
+    pub second_approver: String,
+    pub signing_key_ref: String,
+    pub signature_hex: String,
+}
+
+impl WireCollectorChange {
+    pub fn decode(&self) -> Result<(PlatformCollectorChange, Vec<u8>), String> {
+        let change = self.to_change()?;
+        if self.signature_hex.trim().is_empty() {
+            return Err("unsigned: empty signatureHex".to_string());
+        }
+        let sig = hex::decode(self.signature_hex.trim())
+            .map_err(|e| format!("invalid signatureHex: {e}"))?;
+        Ok((change, sig))
+    }
+
+    pub fn to_change(&self) -> Result<PlatformCollectorChange, String> {
+        let addr = |raw: &str| parse_address(raw).map_err(|e| e.to_string());
+        Ok(PlatformCollectorChange {
+            key_id: self.key_id.clone(),
+            operator_id: self.operator_id.clone(),
+            chain_id: self.chain_id,
+            epoch: self.epoch,
+            issued_at: self.issued_at,
+            effective_at: self.effective_at,
+            old_factory: addr(&self.old_factory)?,
+            old_collector: addr(&self.old_collector)?,
+            new_factory: addr(&self.new_factory)?,
+            new_collector: addr(&self.new_collector)?,
+            flat_micros: self.flat_micros,
+            platform_bps: self.platform_bps,
+            requested_by: self.requested_by.clone(),
+            second_approver: self.second_approver.clone(),
+            signing_key_ref: self.signing_key_ref.clone(),
+        })
+    }
+
+    /// Persisted-form producer: a restored pending change needs no
+    /// signature again, it was verified before it was persisted and
+    /// core restore drops it if it no longer matches current state.
+    #[must_use]
+    pub fn from_change(change: &PlatformCollectorChange) -> Self {
+        Self {
+            key_id: change.key_id.clone(),
+            operator_id: change.operator_id.clone(),
+            chain_id: change.chain_id,
+            epoch: change.epoch,
+            issued_at: change.issued_at,
+            effective_at: change.effective_at,
+            old_factory: format_eip55(&change.old_factory),
+            old_collector: format_eip55(&change.old_collector),
+            new_factory: format_eip55(&change.new_factory),
+            new_collector: format_eip55(&change.new_collector),
+            flat_micros: change.flat_micros,
+            platform_bps: change.platform_bps,
+            requested_by: change.requested_by.clone(),
+            second_approver: change.second_approver.clone(),
+            signing_key_ref: change.signing_key_ref.clone(),
+            signature_hex: String::new(),
+        }
+    }
 }
 
 impl WireConfig {
@@ -169,6 +261,7 @@ impl WireConfig {
             revocation_second_approver: cfg.revocation_second_approver.clone(),
             fee_policy: WireFeePolicy::from(&cfg.fee_policy),
             flags: cfg.flags,
+            collector_change: None,
             signature_hex: hex::encode(signature),
         }
     }
@@ -254,6 +347,7 @@ mod tests {
             revocation_requested_by: String::new(),
             revocation_second_approver: String::new(),
             flags: 0,
+            collector_change: None,
             signature_hex: "00".repeat(64),
         }
     }
@@ -314,5 +408,65 @@ mod tests {
             parsed.signature_bytes().is_err(),
             "empty signature rejected"
         );
+    }
+
+    fn sample_collector() -> WireCollectorChange {
+        WireCollectorChange {
+            key_id: String::from("platform-1"),
+            operator_id: String::from("op-1"),
+            chain_id: 84532,
+            epoch: 3,
+            issued_at: 1_700_000_000,
+            effective_at: 1_700_604_800,
+            old_factory: String::from("0x1111111111111111111111111111111111111111"),
+            old_collector: String::from("0x2222222222222222222222222222222222222222"),
+            new_factory: String::from("0x3333333333333333333333333333333333333333"),
+            new_collector: String::from("0x4444444444444444444444444444444444444444"),
+            flat_micros: 1_000_000,
+            platform_bps: 100,
+            requested_by: String::from("admin-a"),
+            second_approver: String::from("admin-b"),
+            signing_key_ref: String::from("secret://file/platform-signing"),
+            signature_hex: "11".repeat(64),
+        }
+    }
+
+    #[test]
+    fn collector_change_rides_wire_and_decodes() {
+        // Absent on ordinary configs: old JSON still parses, field
+        // stays out of the serialized form.
+        let plain = serde_json::to_string(&sample()).expect("serialize");
+        assert!(!plain.contains("collectorChange"), "{plain}");
+        let parsed: WireConfig = serde_json::from_str(&plain).expect("parse");
+        assert_eq!(parsed.collector_change, None);
+
+        let mut wire = sample();
+        wire.collector_change = Some(sample_collector());
+        let json = serde_json::to_string(&wire).expect("serialize");
+        assert!(json.contains("\"collectorChange\""), "{json}");
+        let back: WireConfig = serde_json::from_str(&json).expect("parse");
+        assert_eq!(back, wire);
+
+        let (change, sig) = sample_collector().decode().expect("decode");
+        assert_eq!(sig, alloc::vec![0x11u8; 64]);
+        assert_eq!(change.chain_id, 84532);
+        assert_eq!(change.new_collector, [0x44; 20]);
+        // from_change round-trips every field except the signature,
+        // which a restored pending change no longer carries.
+        let restored = WireCollectorChange::from_change(&change);
+        assert_eq!(restored.signature_hex, "");
+        assert_eq!(restored.new_factory, sample_collector().new_factory);
+
+        // Unknown fields inside the collector change are rejected.
+        let bad = json.replacen("\"chainId\":84532", "\"chainId\":84532,\"surprise\":1", 1);
+        assert!(serde_json::from_str::<WireConfig>(&bad).is_err());
+
+        // Unsigned or bad-address changes refuse to decode.
+        let mut unsigned = sample_collector();
+        unsigned.signature_hex = String::new();
+        assert!(unsigned.decode().is_err());
+        let mut bad_addr = sample_collector();
+        bad_addr.new_collector = String::from("not-an-address");
+        assert!(bad_addr.decode().is_err());
     }
 }
