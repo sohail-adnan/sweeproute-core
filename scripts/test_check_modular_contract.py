@@ -60,6 +60,7 @@ FEES_MUTATIONS = [
         f.__setitem__("signedconfig", [d for d in f["signedconfig"] if d != "fees"]),
         f,
     )),
+    ('signedconfig-serde=["dep:serde"] (drops signedconfig)', lambda f, *_: (f.__setitem__("signedconfig-serde", ["dep:serde"]), f)),
     ('evm without "dep:hex"', lambda f, *_: (
         f.__setitem__("evm", [d for d in f["evm"] if d != "dep:hex"]),
         f,

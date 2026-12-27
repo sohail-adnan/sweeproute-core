@@ -623,5 +623,6 @@ mod tests;
 
 mod fees;
 pub use fees::*;
-
 pub mod collector;
+#[cfg(feature = "signedconfig-serde")]
+pub mod wire;

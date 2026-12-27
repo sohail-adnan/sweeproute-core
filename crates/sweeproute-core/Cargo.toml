@@ -18,7 +18,7 @@ description = "SweepRoute shared pure core: fees, EVM CREATE2, SSRF policy, webh
 # the modules it wants, for example --no-default-features --features fees.
 [features]
 default = ["full"]
-full = ["fees", "evm", "ssrf", "webhook", "state", "ratelimit", "signedconfig", "effects", "std", "serde"]
+full = ["fees", "evm", "ssrf", "webhook", "state", "ratelimit", "signedconfig", "signedconfig-serde", "effects", "std", "serde"]
 # Optional modules, one feature per module.
 fees = []
 evm = ["dep:tiny-keccak", "dep:hex"]
@@ -27,6 +27,9 @@ webhook = ["dep:hmac", "dep:sha2", "dep:subtle", "dep:hex"]
 state = []
 ratelimit = []
 signedconfig = ["dep:ed25519-dalek", "dep:subtle", "fees"]
+# signedconfig-serde adds the one shared JSON wire shape for signed
+# config (signedconfig::wire) so node and cloud never copy it.
+signedconfig-serde = ["signedconfig", "dep:serde", "dep:hex"]
 effects = []
 # Optional capabilities inside a module. ssrf-url adds the `url`-crate
 # webhook URL validator to the ssrf policy math, and state-serde adds
@@ -61,3 +64,6 @@ required-features = ["full"]
 [[test]]
 name = "invariants"
 required-features = ["full"]
+
+[dev-dependencies]
+serde_json.workspace = true
