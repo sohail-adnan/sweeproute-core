@@ -55,6 +55,16 @@ MUTATIONS = [
     ("fetch-depth: 0", "replace", "fetch-depth: 0", "fetch-depth: 1"),
     ("ci_standard_gate", "remove", None, None),
     ("ci_verify_contract_clauses", "remove", None, None),
+    # Clippy scope narrowing: dropping individual flags shrinks coverage silently
+    ("cargo clippy --workspace --all-targets --locked -- -D warnings",
+     "replace", "cargo clippy --workspace --all-targets --locked -- -D warnings",
+     "cargo clippy --all-targets --locked -- -D warnings"),
+    ("cargo clippy --workspace --all-targets --locked -- -D warnings",
+     "replace", "cargo clippy --workspace --all-targets --locked -- -D warnings",
+     "cargo clippy --workspace --locked -- -D warnings"),
+    ("cargo clippy --workspace --all-targets --locked -- -D warnings",
+     "replace", "cargo clippy --workspace --all-targets --locked -- -D warnings",
+     "cargo clippy --workspace --all-targets -- -D warnings"),
 ]
 
 
@@ -86,6 +96,24 @@ class CheckCiGatesContractTest(unittest.TestCase):
                     any("ci.yml" in err for err in errors),
                     f"error must name ci.yml: {errors!r}",
                 )
+
+    def test_clippy_allow_override_rejected(self):
+        """Appending `-A clippy::all` to the clippy line must be rejected."""
+        # Replace `-- -D warnings` with `-- -D warnings -A clippy::all`
+        mutated = self.ci_text.replace(
+            "-- -D warnings",
+            "-- -D warnings -A clippy::all",
+        )
+        errors = self.module.check_ci_gates(mutated)
+        self.assertTrue(errors, "appending -A clippy::all must be rejected")
+        self.assertTrue(
+            any("clippy" in err.lower() for err in errors),
+            f"error must mention clippy: {errors!r}",
+        )
+        self.assertTrue(
+            any("ci.yml" in err for err in errors),
+            f"error must name ci.yml: {errors!r}",
+        )
 
 
 if __name__ == "__main__":

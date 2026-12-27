@@ -158,8 +158,8 @@ REQUIRED_CI_GATES = (
      "CI must use dtolnay/rust-toolchain@1.95.0"),
     ("cargo fmt --all -- --check",
      "CI must run fmt gate cargo fmt --all -- --check"),
-    ("-D warnings",
-     "CI clippy must deny warnings (-D warnings)"),
+    ("cargo clippy --workspace --all-targets --locked -- -D warnings",
+     "CI clippy scope gate: exact command (--workspace --all-targets --locked, no silent narrowing)"),
     ("cargo test --workspace --locked",
      "CI must run tests cargo test --workspace --locked"),
     ("ci_wasm32_check",
@@ -193,6 +193,13 @@ def check_ci_gates(ci_text: str) -> list[str]:
     for needle, label in REQUIRED_CI_GATES:
         if needle not in ci_text:
             errs.append(f"ci.yml missing required gate: {label} (needle {needle!r})")
+    # Reject allow-override on clippy lines: `-A`/`--allow` weakens `-D warnings`.
+    for line in ci_text.splitlines():
+        if "cargo clippy" in line and (" -A " in line or "--allow" in line):
+            errs.append(
+                "ci.yml clippy line must not contain allow-override (`-A`/`--allow`); "
+                "clippy scope gate requires plain `-D warnings` only"
+            )
     return errs
 
 
