@@ -20,8 +20,6 @@ use alloc::vec::Vec;
 use ed25519_dalek::{Signature, VerifyingKey};
 use subtle::ConstantTimeEq;
 
-use crate::constants::{MAX_OPERATOR_FEE_BPS, MAX_PLATFORM_FEE_BPS, MAX_PLATFORM_FLAT_USD_MICROS};
-
 /// Domain separator for the signed canonical bytes.
 pub const DOMAIN: &[u8] = b"sweeproute:signed-config:v1";
 /// Default licence grace after expiry: thirty days.
@@ -86,12 +84,10 @@ pub struct SignedConfig {
     pub revocation_requested_by: String,
     /// Second approver, required and distinct for `Immediate`.
     pub revocation_second_approver: String,
-    /// Flat fee policy in micros, still capped by CORE-1 at use.
-    pub flat_micros: u32,
-    /// Platform fee policy in basis points, capped by CORE-1 at use.
-    pub platform_bps: u16,
-    /// Operator fee cap in basis points, capped by CORE-1 at use.
-    pub operator_bps_cap: u16,
+    /// Signed fee policy (CORE-15.E9): platform default USD 1.00
+    /// plus 1.00 percent, weekly-volume tiers, per-operator and
+    /// per-merchant overrides, operator markup separate.
+    pub fee_policy: FeePolicy,
     /// Module feature flag bits, default-safe.
     pub flags: u64,
 }
@@ -139,11 +135,42 @@ pub fn canonical_bytes(c: &SignedConfig) -> Vec<u8> {
     out.push(c.revocation_mode.wire());
     out.extend_from_slice(&c.revocation_grace_days.to_be_bytes());
     out.extend_from_slice(&c.revocation_reason_code.to_be_bytes());
-    out.extend_from_slice(&c.flat_micros.to_be_bytes());
-    out.extend_from_slice(&c.platform_bps.to_be_bytes());
-    out.extend_from_slice(&c.operator_bps_cap.to_be_bytes());
+    push_fee_policy(&mut out, &c.fee_policy);
     out.extend_from_slice(&c.flags.to_be_bytes());
     out
+}
+
+fn push_str(out: &mut Vec<u8>, s: &str) {
+    out.extend_from_slice(&(s.len() as u32).to_be_bytes());
+    out.extend_from_slice(s.as_bytes());
+}
+
+fn push_terms(out: &mut Vec<u8>, terms: &FeeTerms) {
+    out.extend_from_slice(&terms.flat_micros.to_be_bytes());
+    out.extend_from_slice(&terms.platform_bps.to_be_bytes());
+}
+
+fn push_fee_policy(out: &mut Vec<u8>, policy: &FeePolicy) {
+    push_terms(out, &policy.default_terms);
+    out.extend_from_slice(&(policy.tiers.len() as u32).to_be_bytes());
+    for tier in &policy.tiers {
+        out.extend_from_slice(&tier.min_weekly_volume_usd_micros.to_be_bytes());
+        push_terms(out, &tier.terms);
+    }
+    match &policy.operator_override {
+        None => out.push(0),
+        Some(terms) => {
+            out.push(1);
+            push_terms(out, terms);
+        }
+    }
+    out.extend_from_slice(&(policy.merchant_overrides.len() as u32).to_be_bytes());
+    for over in &policy.merchant_overrides {
+        push_str(out, &over.merchant_id);
+        push_terms(out, &over.terms);
+    }
+    out.extend_from_slice(&policy.operator_markup_bps.to_be_bytes());
+    out.extend_from_slice(&policy.operator_bps_cap.to_be_bytes());
 }
 
 /// Verifies a config against the pinned platform keys.
@@ -498,12 +525,7 @@ pub enum PolicyError {
 /// secret, trap existing funds, or block settlement: licence state
 /// only ever gates new invoice creation.
 pub fn validate_policy(c: &SignedConfig) -> Result<(), PolicyError> {
-    if c.platform_bps > MAX_PLATFORM_FEE_BPS
-        || c.operator_bps_cap > MAX_OPERATOR_FEE_BPS
-        || c.flat_micros > MAX_PLATFORM_FLAT_USD_MICROS
-    {
-        return Err(PolicyError::FeeCapExceeded);
-    }
+    validate_fee_policy(&c.fee_policy)?;
     if c.flags & !KNOWN_MODULE_FLAGS != 0 {
         return Err(PolicyError::UnknownModuleFlag);
     }
@@ -598,3 +620,6 @@ pub fn audit_entry_for(c: &SignedConfig, was_revoked: bool) -> Option<Revocation
 
 #[cfg(test)]
 mod tests;
+
+mod fees;
+pub use fees::*;

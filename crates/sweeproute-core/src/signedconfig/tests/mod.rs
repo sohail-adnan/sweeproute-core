@@ -18,9 +18,7 @@ fn cfg() -> SignedConfig {
         revocation_effective_at: 0,
         revocation_requested_by: String::new(),
         revocation_second_approver: String::new(),
-        flat_micros: 1_000_000,
-        platform_bps: 100,
-        operator_bps_cap: 1500,
+        fee_policy: FeePolicy::platform_default(),
         flags: 0,
     }
 }
@@ -40,7 +38,7 @@ fn core15_tampered_expired_unsigned_rejected() {
     let pin = |id: &str| (id == "platform-test").then_some(pk);
     assert_eq!(verify_config(&c, &sig, &pin, "op-A", 6), Ok(()));
     let mut t = c.clone();
-    t.platform_bps = 0;
+    t.fee_policy.default_terms.platform_bps = 0;
     assert_eq!(
         verify_config(&t, &sig, &pin, "op-A", 6),
         Err(ConfigError::BadSignature)
@@ -189,7 +187,13 @@ fn core15_admin_limits_cannot_trap_or_exceed() {
     let pin = |id: &str| (id == "platform-test").then_some(pk);
     // Correctly signed but over the CORE-1 fee cap: rejected.
     let mut over = cfg();
-    over.platform_bps = 101;
+    over.fee_policy.tiers.push(VolumeTier {
+        min_weekly_volume_usd_micros: 1,
+        terms: FeeTerms {
+            flat_micros: 0,
+            platform_bps: 101,
+        },
+    });
     let (sig, _) = signed(&over);
     assert_eq!(
         verify_config(&over, &sig, &pin, "op-A", 6),
@@ -351,4 +355,145 @@ fn core15_operator_key_isolation_and_shared_token() {
         Err(AuthError::SharedTokenDisabled)
     );
     assert_eq!(authorize_shared_token(false), Ok(()));
+}
+
+#[test]
+fn core15_fee_policy_preview_bounds_and_locking() {
+    let pin_of = |pk: [u8; 32]| move |id: &str| (id == "platform-test").then_some(pk);
+    // Policy: default $1+1%, tier at $10k/week -> $0.50+0.50%,
+    // operator override $0.80+0.80%, merchant m-1 $0.10+0.10%,
+    // operator markup 2.50% separate.
+    let mut c = cfg();
+    c.fee_policy.tiers.push(VolumeTier {
+        min_weekly_volume_usd_micros: 10_000_000_000,
+        terms: FeeTerms {
+            flat_micros: 500_000,
+            platform_bps: 50,
+        },
+    });
+    c.fee_policy.operator_markup_bps = 250;
+    // Preview vector, default terms, $100 at 6 decimals: platform
+    // $1 flat + $1 bps, operator $2.50, merchant net $95.50.
+    let terms = resolve_fee_terms(&c.fee_policy, 0, None);
+    assert_eq!(terms.source, FeeSource::Default);
+    let q = preview_split(&terms, 100_000_000, 6, true, false).unwrap();
+    assert_eq!(q.platform_fee, 2_000_000);
+    assert_eq!(q.operator_fee, 2_500_000);
+    assert_eq!(q.net_amount, 95_500_000);
+    // Weekly-volume tier applies at the threshold.
+    let terms = resolve_fee_terms(&c.fee_policy, 10_000_000_000, None);
+    assert_eq!(terms.source, FeeSource::VolumeTier);
+    let q = preview_split(&terms, 100_000_000, 6, true, false).unwrap();
+    assert_eq!(q.platform_fee, 1_000_000);
+    assert_eq!(q.net_amount, 96_500_000);
+    // Operator override beats tier; merchant override beats both,
+    // and only for a merchant in the signed mapping.
+    c.fee_policy.operator_override = Some(FeeTerms {
+        flat_micros: 800_000,
+        platform_bps: 80,
+    });
+    c.fee_policy.merchant_overrides.push(MerchantOverride {
+        merchant_id: "m-1".into(),
+        terms: FeeTerms {
+            flat_micros: 100_000,
+            platform_bps: 10,
+        },
+    });
+    assert_eq!(
+        resolve_fee_terms(&c.fee_policy, 99_000_000_000, None).source,
+        FeeSource::OperatorOverride
+    );
+    let m = resolve_fee_terms(&c.fee_policy, 0, Some("m-1"));
+    assert_eq!(m.source, FeeSource::MerchantOverride);
+    assert_eq!(
+        preview_split(&m, 100_000_000, 6, true, false)
+            .unwrap()
+            .platform_fee,
+        200_000
+    );
+    assert_eq!(
+        resolve_fee_terms(&c.fee_policy, 0, Some("m-unknown")).source,
+        FeeSource::OperatorOverride
+    );
+    // Signed, cached, then enforced locally during a cloud outage:
+    // no cloud call exists in resolve or preview.
+    let (sig, pk) = signed(&c);
+    let pin = pin_of(pk);
+    let mut cache = CachedConfig::new("op-A");
+    cache.apply(c.clone(), &sig, &pin, 1500).unwrap();
+    let locked = lock_fee_terms(cache.config().unwrap(), 0, Some("m-1"));
+    assert_eq!(locked.config_epoch, 7);
+    // Tampering with a tier breaks the signature.
+    let mut tampered = c.clone();
+    tampered.fee_policy.tiers[0].terms.platform_bps = 0;
+    assert_eq!(
+        verify_config(&tampered, &sig, &pin, "op-A", 6),
+        Err(ConfigError::BadSignature)
+    );
+    // Out-of-bounds signed policy is rejected even when signed:
+    // markup above its cap, and a non-default default.
+    let mut over = cfg();
+    over.fee_policy.operator_markup_bps = 1501;
+    let (osig, _) = signed(&over);
+    assert_eq!(
+        verify_config(&over, &osig, &pin, "op-A", 6),
+        Err(ConfigError::InvalidPolicy(PolicyError::FeeCapExceeded))
+    );
+    let mut wrong_default = cfg();
+    wrong_default.fee_policy.default_terms.platform_bps = 50;
+    assert_eq!(
+        validate_fee_policy(&wrong_default.fee_policy),
+        Err(PolicyError::FeeCapExceeded)
+    );
+    // A newer config reprices new invoices only. The locked old
+    // deposit terms are unchanged, and replaying the old config
+    // version is rejected.
+    let mut newer = cfg();
+    newer.epoch = 8;
+    newer.fee_policy.operator_markup_bps = 500;
+    let (nsig, _) = signed(&newer);
+    cache.apply(newer, &nsig, &pin, 1600).unwrap();
+    assert_eq!(
+        cache.apply(c, &sig, &pin, 1700),
+        Err(ConfigError::EpochRollback)
+    );
+    assert_eq!(locked.terms.operator_markup_bps, 250);
+    assert_eq!(
+        preview_split(&locked.terms, 100_000_000, 6, true, false)
+            .unwrap()
+            .operator_fee,
+        2_500_000
+    );
+    let relocked = lock_fee_terms(cache.config().unwrap(), 0, None);
+    assert_eq!(relocked.terms.operator_markup_bps, 500);
+    assert_eq!(relocked.config_epoch, 8);
+}
+
+#[cfg(feature = "evm")]
+#[test]
+fn core15_locked_rate_committed_in_salt() {
+    // The locked rate goes into DepositTerms, which the CREATE2
+    // salt commits: same locked terms, same salt, whatever a newer
+    // config says; different rate, different deposit address scope.
+    use crate::evm::{derive_salt, DepositTerms};
+    let terms = |markup: u16| DepositTerms {
+        recipient: [2u8; 20],
+        operator_collector: [4u8; 20],
+        order_id: [1u8; 32],
+        token: [6u8; 20],
+        expected_decimals: 6,
+        flat_fee_usd_micros: 1_000_000,
+        platform_fee_bps: 100,
+        operator_fee_bps: markup,
+        min_gross_amount: 0,
+    };
+    let factory = [9u8; 20];
+    assert_eq!(
+        derive_salt(84532, &factory, &terms(250)),
+        derive_salt(84532, &factory, &terms(250))
+    );
+    assert_ne!(
+        derive_salt(84532, &factory, &terms(250)),
+        derive_salt(84532, &factory, &terms(500))
+    );
 }

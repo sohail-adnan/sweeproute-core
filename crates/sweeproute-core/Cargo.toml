@@ -26,7 +26,7 @@ ssrf = []
 webhook = ["dep:hmac", "dep:sha2", "dep:subtle", "dep:hex"]
 state = []
 ratelimit = []
-signedconfig = ["dep:ed25519-dalek", "dep:subtle"]
+signedconfig = ["dep:ed25519-dalek", "dep:subtle", "fees"]
 # Optional capabilities inside a module. ssrf-url adds the `url`-crate
 # webhook URL validator to the ssrf policy math, and state-serde adds
 # serde derives to the state vocabulary.
