@@ -13,7 +13,7 @@
 //!
 //! Modular by feature (clause CORE-13): each optional module has a Cargo
 //! feature with the same name as the module (`fees`, `evm`, `ssrf`,
-//! `webhook`, `state`, `ratelimit`, `signedconfig`), and a module whose feature is off is
+//! `webhook`, `state`, `ratelimit`, `signedconfig`, `effects`), and a module whose feature is off is
 //! not compiled and does not pull its dependencies into the build. The
 //! foundation modules `constants`, `errors` and `registry` are always
 //! compiled. The default feature set enables every module, so existing
@@ -27,6 +27,8 @@
 extern crate alloc;
 
 pub mod constants;
+#[cfg(feature = "effects")]
+pub mod effects;
 pub mod errors;
 #[cfg(feature = "evm")]
 pub mod evm;

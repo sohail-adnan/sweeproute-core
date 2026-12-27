@@ -252,7 +252,8 @@ them and they carry no optional dependency beyond `thiserror`.
 
 - **Ensures:** `CORE-13.E1`: the optional modules are exactly `fees`
   (CORE-1), `evm` (CORE-2), `ssrf` (CORE-3), `webhook` (CORE-4),
-  `state` (CORE-5) and `ratelimit` (CORE-8), each listed once in the
+  `state` (CORE-5), `ratelimit` (CORE-8), `signedconfig` (CORE-16)
+  and `effects` (CORE-17), each listed once in the
   registry with its feature name, its clause and its external
   dependencies, and the registry never lists a module twice
   → `core13_registry_lists_every_module_once`
@@ -453,6 +454,57 @@ until expiry plus grace or a signed revocation arrives.
   rule, never weaken this clause
   → `core16_tampered_expired_unsigned_rejected`
 
+
+
+## CORE-17 — Declared effects, valid-range types, legal transitions (Sohail, 2026-12-27)
+
+Blood-principle gates applied in Rust; the Blood language itself is
+not adopted. Core stays pure and testnet-scoped: nothing here performs
+IO or moves money, and no new dependency is added.
+
+- **Ensures:** `CORE-17.E1`: every unit of work declares what it needs
+  and how it fails in its types, through `DeclaredEffects::NEEDS` and
+  `DeclaredEffects::FAILS`, and the only capabilities are the
+  `ChainPort`, `DatabasePort`, `ClockPort` and `WebhookPort` traits
+  implemented by adapters outside core and by fakes in tests, while
+  pure work declares `Pure` with no needs and no failure modes
+  → `core17_effects_are_declared_and_fakes_can_fail`
+- **Ensures:** `CORE-17.E2`: money and fee values that must be in range
+  are valid-range newtypes checked at construction against the CORE-1
+  caps, namely `PlatformFeeBps`, `OperatorFeeBps`, `FlatFeeUsdMicros`
+  and `PositiveTokenAmount`, and `SplitRequest::from_validated` still
+  rejects an operator fee without a collector
+  → `core17_money_and_fee_newtypes_enforce_valid_ranges`
+- **Ensures:** `CORE-17.E3`: `OperatorId` and `MerchantId` are distinct
+  types with no conversion between them, so one cannot be passed where
+  the other is required even when the raw text is identical, and empty
+  or whitespace-padded identifiers are rejected
+  → `core17_operator_and_merchant_ids_are_distinct_types`
+- **Ensures:** `CORE-17.E4`: invoice state changes go through the
+  checked `InvoiceStatus::transition_to`, which returns the next state
+  for every legal forward or same-state step and an
+  `IllegalInvoiceTransition` error naming every illegal jump, proven
+  over the exhaustive four-by-four table
+  → `core17_invoice_transitions_reject_illegal_jumps`
+- **Ensures:** `CORE-17.E5`: the `effects` module follows CORE-13, so
+  its feature on exposes the declared ports and runtime disable and
+  enable work, and its feature off excludes the module and runtime
+  configuration cannot enable it
+  → `core17_effects_feature_on_exposes_declared_ports`
+- **Ensures:** `CORE-17.E6`: no hidden side effect exists in core
+  source, because the gate scans for filesystem, network, process,
+  environment, clock, randomness, thread and io access outside an
+  explicitly allowed adapter module, of which core has none, and its
+  self-test proves each hidden-effect fixture is rejected
+  → `ci_no_hidden_effects_gate`
+- **Failure/Rollback:** `CORE-17.F1`: adding a hidden effect call,
+  widening a newtype bound past the CORE-1 caps, merging the operator
+  and merchant identity types, allowing an illegal invoice jump, or
+  weakening the hidden-effect gate is a contract failure; the fix is
+  to restore the declaration, bound, type separation, transition rule
+  or gate, never to weaken this clause, and rollback is reverting this
+  change as one unit
+  → `ci_no_hidden_effects_gate`
 
 ## STD — Cross-repo standard adoption (STD-1..STD-10)
 

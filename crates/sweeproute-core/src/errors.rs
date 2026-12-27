@@ -43,4 +43,15 @@ pub enum CoreError {
     ModuleNotCompiled(&'static str),
     #[error("unknown module: {0}")]
     UnknownModule(String),
+    #[error("token amount must be > 0")]
+    ZeroTokenAmount,
+    #[error("operator id cannot be empty or whitespace-padded")]
+    EmptyOperatorId,
+    #[error("merchant id cannot be empty or whitespace-padded")]
+    EmptyMerchantId,
+    #[error("illegal invoice transition: {from} -> {to}")]
+    IllegalInvoiceTransition {
+        from: &'static str,
+        to: &'static str,
+    },
 }

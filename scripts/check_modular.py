@@ -14,7 +14,7 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MODULES = ["fees", "evm", "ssrf", "webhook", "state", "ratelimit", "signedconfig"]
+MODULES = ["fees", "evm", "ssrf", "webhook", "state", "ratelimit", "signedconfig", "effects"]
 OPTIONAL_DEPS = ["subtle", "sha2", "hmac", "tiny-keccak", "hex", "serde", "url", "ed25519-dalek"]
 
 # Exact feature graph — order-insensitive value comparison via sorted lists.
@@ -30,6 +30,7 @@ EXPECTED_FEATURES = {
         "state",
         "ratelimit",
         "signedconfig",
+        "effects",
         "std",
         "serde",
     ],
@@ -43,6 +44,7 @@ EXPECTED_FEATURES = {
     "ratelimit": [],
     "evm": ["dep:tiny-keccak", "dep:hex"],
     "webhook": ["dep:hmac", "dep:sha2", "dep:subtle", "dep:hex"],
+    "effects": [],
 }
 
 

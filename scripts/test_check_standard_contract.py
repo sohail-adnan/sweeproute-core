@@ -55,6 +55,7 @@ MUTATIONS = [
     ("fetch-depth: 0", "replace", "fetch-depth: 0", "fetch-depth: 1"),
     ("ci_standard_gate", "remove", None, None),
     ("ci_verify_contract_clauses", "remove", None, None),
+    ("ci_no_hidden_effects_gate", "remove", None, None),
     # Clippy scope narrowing: dropping individual flags shrinks coverage silently
     ("cargo clippy --workspace --all-targets --locked -- -D warnings",
      "replace", "cargo clippy --workspace --all-targets --locked -- -D warnings",
