@@ -45,6 +45,7 @@ jobs:
 
       - name: ci_modular_feature_matrix
         run: |
+          python3 scripts/test_check_modular_contract.py -v
           python3 scripts/check_modular.py --self-test
           python3 scripts/check_modular.py
           # Minimal build: foundation only, no optional module.
