@@ -153,7 +153,7 @@ pub struct WireConfig {
 }
 
 /// Wire JSON form of one signed platform collector change
-/// (CORE-18). Conversion only; `collector::verify_change` and the
+/// (CORE-18). Conversion only; `collector::CollectorPolicy` and the
 /// policy decide. The signing key is named by secret manager
 /// reference only, never a value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
