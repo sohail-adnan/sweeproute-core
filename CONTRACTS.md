@@ -433,6 +433,19 @@ until expiry plus grace or a signed revocation arrives.
   second approver are rejected even when correctly signed, and no
   field can carry a secret
   → `core16_admin_limits_cannot_trap_or_exceed`
+- **Ensures:** `CORE-16.E9`: the signed config carries the fee policy
+  (Sohail, 2026-12-27): platform default exactly USD 1.00 flat plus
+  1.00 percent, weekly-volume tiers that only discount, a per-operator
+  override, per-merchant overrides where the signed mapping allows,
+  and operator markup kept separate from the platform fee, all inside
+  the CORE-1 bounds or the signed config is rejected; precedence is
+  merchant override, then operator override, then best volume tier,
+  then default; preview math reuses the CORE-1 quote exactly; the
+  resolved rate is locked at invoice creation into the deposit terms
+  committed in the CREATE2 salt, old deposits are never repriced by a
+  newer config, and the cached signed policy is enforced locally
+  during a cloud outage
+  → `core16_fee_policy_preview_bounds_and_locking`
 - **Failure/Rollback:** `CORE-16.F1`: weakening signature verification,
   letting licence state block settlement of existing paid deposits,
   trusting a claimed operator identifier, or adding a funds, key or
