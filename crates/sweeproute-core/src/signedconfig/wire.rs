@@ -228,9 +228,21 @@ mod tests {
                     flat_micros: 1_000_000,
                     platform_bps: 100,
                 },
-                tiers: Vec::new(),
+                tiers: alloc::vec![WireVolumeTier {
+                    min_weekly_volume_usd_micros: 100_000_000_000,
+                    terms: WireFeeTerms {
+                        flat_micros: 1_000_000,
+                        platform_bps: 90
+                    },
+                }],
                 operator_override: None,
-                merchant_overrides: Vec::new(),
+                merchant_overrides: alloc::vec![WireMerchantOverride {
+                    merchant_id: String::from("m-1"),
+                    terms: WireFeeTerms {
+                        flat_micros: 1_000_000,
+                        platform_bps: 80
+                    },
+                }],
                 operator_markup_bps: 0,
                 operator_bps_cap: 1500,
             },
@@ -269,7 +281,17 @@ mod tests {
                 "\"platformBps\":100,\"surprise\":1",
                 1,
             ),
-            json.replacen("\"defaultTerms\":{", "\"defaultTerms\":{\"surprise\":1,", 1),
+            json.replacen("\"feePolicy\":{", "\"feePolicy\":{\"surprise\":1,", 1),
+            json.replacen(
+                "\"minWeeklyVolumeUsdMicros\":100000000000",
+                "\"minWeeklyVolumeUsdMicros\":100000000000,\"surprise\":1",
+                1,
+            ),
+            json.replacen(
+                "\"merchantId\":\"m-1\"",
+                "\"merchantId\":\"m-1\",\"surprise\":1",
+                1,
+            ),
         ];
         for bad in cases {
             assert!(
