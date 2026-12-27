@@ -17,6 +17,34 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MODULES = ["fees", "evm", "ssrf", "webhook", "state", "ratelimit", "signedconfig", "effects"]
 OPTIONAL_DEPS = ["subtle", "sha2", "hmac", "tiny-keccak", "hex", "serde", "url", "ed25519-dalek"]
 
+# Exact feature graph — order-insensitive value comparison via sorted lists.
+# Any deviation (missing key, extra key, different values) is rejected.
+EXPECTED_FEATURES = {
+    "default": ["full"],
+    "fees": [],
+    "full": [
+        "fees",
+        "evm",
+        "ssrf",
+        "webhook",
+        "state",
+        "ratelimit",
+        "signedconfig",
+        "std",
+        "serde",
+    ],
+    "serde": ["state-serde"],
+    "ssrf": [],
+    "ssrf-url": ["ssrf", "dep:url"],
+    "state": [],
+    "state-serde": ["state", "dep:serde"],
+    "std": ["ssrf-url"],
+    "signedconfig": ["dep:ed25519-dalek", "dep:subtle", "fees"],
+    "ratelimit": [],
+    "evm": ["dep:tiny-keccak", "dep:hex"],
+    "webhook": ["dep:hmac", "dep:sha2", "dep:subtle", "dep:hex"],
+}
+
 
 def check(features, dependencies, registry_names, lib_text):
     errors = []
@@ -43,6 +71,27 @@ def check(features, dependencies, registry_names, lib_text):
         errors.append("legacy std alias must enable exactly ssrf-url")
     if features.get("serde") != ["state-serde"]:
         errors.append("legacy serde alias must enable exactly state-serde")
+    # --- exact feature-graph gate -------------------------------------------
+    _exp_keys = set(EXPECTED_FEATURES)
+    _feat_keys = set(features)
+    for miss in sorted(_exp_keys - _feat_keys):
+        errors.append(f"feature {miss!r}: missing from Cargo.toml")
+    for extra in sorted(_feat_keys - _exp_keys):
+        errors.append(f"feature {extra!r}: unexpected, not in expected graph")
+    for feat_name in sorted(_exp_keys & _feat_keys):
+        got = sorted(features[feat_name])
+        want = sorted(EXPECTED_FEATURES[feat_name])
+        if got != want:
+            bad = [v for v in got if v not in want]
+            missing = [v for v in want if v not in got]
+            detail_parts = []
+            if bad:
+                detail_parts.append(f"extra={bad}")
+            if missing:
+                detail_parts.append(f"missing={missing}")
+            errors.append(
+                f"feature {feat_name!r} values differ ({', '.join(detail_parts)})"
+            )
     for dep in OPTIONAL_DEPS:
         spec = dependencies.get(dep)
         if not isinstance(spec, dict) or spec.get("optional") is not True:
@@ -83,7 +132,13 @@ def self_test():
                     lambda f, d, n, lib: (f, {**d, "hmac": {"workspace": True}}, n, lib))
     expect_rejected("default shrunk",
                     lambda f, d, n, lib: ({**f, "default": ["fees"]}, d, n, lib))
-    print("[PASS] check_modular.py --self-test (drift fixtures rejected)")
+    # New exact-graph fixtures ------------------------------------------------
+    expect_rejected("exact: extra feature admin=[]",
+                    lambda f, d, n, lib: (f.__setitem__("admin", []), d, n, lib) and (f, d, n, lib))
+    expect_rejected("exact: signedconfig missing fees",
+                    lambda f, d, n, lib: (f.__setitem__(
+                        "signedconfig", [x for x in f["signedconfig"] if x != "fees"]), d, n, lib) and (f, d, n, lib))
+    print("[PASS] check_modular.py --self-test (drift + exact-graph fixtures rejected)")
 
 
 def main():

@@ -45,6 +45,7 @@ jobs:
 
       - name: ci_modular_feature_matrix
         run: |
+          python3 scripts/test_check_modular_contract.py -v
           python3 scripts/check_modular.py --self-test
           python3 scripts/check_modular.py
           # Minimal build: foundation only, no optional module.
@@ -87,7 +88,9 @@ jobs:
           cargo deny --locked check licenses advisories bans sources
 
       - name: ci_standard_gate
-        run: python3 scripts/check_standard.py --base-ref "${{ github.event.pull_request.base.sha || github.event.before }}"
+        run: |
+          python3 -m unittest scripts.test_check_standard_contract
+          python3 scripts/check_standard.py --base-ref "${{ github.event.pull_request.base.sha || github.event.before }}"
 
       - name: ci_verify_contract_clauses
         run: |
