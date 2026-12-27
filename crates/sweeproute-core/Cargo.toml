@@ -29,7 +29,7 @@ ratelimit = []
 signedconfig = ["dep:ed25519-dalek", "dep:subtle", "fees"]
 # signedconfig-serde adds the one shared JSON wire shape for signed
 # config (signedconfig::wire) so node and cloud never copy it.
-signedconfig-serde = ["signedconfig", "dep:serde", "dep:hex"]
+signedconfig-serde = ["signedconfig", "evm", "dep:serde", "dep:hex"]
 effects = []
 # Optional capabilities inside a module. ssrf-url adds the `url`-crate
 # webhook URL validator to the ssrf policy math, and state-serde adds
