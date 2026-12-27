@@ -115,6 +115,34 @@ class CheckCiGatesContractTest(unittest.TestCase):
             f"error must name ci.yml: {errors!r}",
         )
 
+class SymbolsContractTest(unittest.TestCase):
+    """SYMBOLS exactly-once list covers audited money/security symbols."""
+
+    def test_symbols_cover_new_and_existing(self):
+        import ast
+        tree = ast.parse(CHECK_STANDARD.read_text())
+        syms = None
+        for node in ast.iter_child_nodes(tree):
+            if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "SYMBOLS" for t in node.targets
+            ) and isinstance(node.value, ast.List):
+                syms = [e.value for e in node.value.elts if isinstance(e, ast.Constant)]
+        self.assertIsNotNone(syms, "could not parse SYMBOLS list")
+        new = {"ct_eq", "is_safe_ipv4", "encode_sweep_calldata", "keccak256",
+               "parse_bytes32", "format_bytes32", "normalize_order_id",
+               "derive_invoice_order_id", "validate_resolved_ips",
+               "normalize_webhook_host", "next_retry_delay_secs",
+               "classify_delivery_outcome", "validate_sweep_batch",
+               "MAX_PLATFORM_FEE_BPS", "BPS_DENOMINATOR"}
+        existing = {"quote_split", "ceil_bps_fee", "compute_flat_fee", "derive_salt",
+                    "compute_create2_address", "derive_deposit_address", "parse_address",
+                    "format_eip55", "encode_sweep_many_calldata", "is_safe_ip",
+                    "validate_webhook_url", "sign_webhook", "verify_webhook",
+                    "RateLimiter", "VERIFIED_INIT_CODE_HASH"}
+        self.assertEqual(new - set(syms), set())
+        self.assertEqual(existing - set(syms), set())
+        self.assertEqual(len(syms), len(set(syms)), "duplicate SYMBOLS entries")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,13 @@ SYMBOLS = [
     "format_eip55", "encode_sweep_many_calldata", "is_safe_ip",
     "validate_webhook_url", "sign_webhook", "verify_webhook",
     "RateLimiter", "VERIFIED_INIT_CODE_HASH",
+    "ct_eq", "is_safe_ipv4", "encode_sweep_calldata",
+    "keccak256", "parse_bytes32", "format_bytes32",
+    "normalize_order_id", "derive_invoice_order_id",
+    "validate_resolved_ips", "normalize_webhook_host",
+    "next_retry_delay_secs", "classify_delivery_outcome",
+    "validate_sweep_batch", "MAX_PLATFORM_FEE_BPS",
+    "BPS_DENOMINATOR",
 ]
 errors = []
 rs_files = sorted(ROOT.glob("crates/**/*.rs"))
