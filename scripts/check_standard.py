@@ -153,6 +153,49 @@ for needle in ["CORE-10", "Same-rev consumption", "ratchet zero",
         errors.append(f"CONTRACTS.md missing standard clause text: {needle!r}")
 
 
+REQUIRED_CI_GATES = (
+    ("dtolnay/rust-toolchain@1.95.0",
+     "CI must use dtolnay/rust-toolchain@1.95.0"),
+    ("cargo fmt --all -- --check",
+     "CI must run fmt gate cargo fmt --all -- --check"),
+    ("-D warnings",
+     "CI clippy must deny warnings (-D warnings)"),
+    ("cargo test --workspace --locked",
+     "CI must run tests cargo test --workspace --locked"),
+    ("ci_wasm32_check",
+     "CI must keep WASM check step ci_wasm32_check"),
+    ("ci_wasm32_no_std_check",
+     "CI must keep no_std WASM check step ci_wasm32_no_std_check"),
+    ("cargo deny --locked check licenses advisories bans sources",
+     "CI must run cargo deny --locked check licenses advisories bans sources"),
+    ("ci_modular_feature_matrix",
+     "CI must keep modular feature matrix step ci_modular_feature_matrix"),
+    ("ci_secret_scan_gitleaks",
+     "CI must keep gitleaks secret scan step ci_secret_scan_gitleaks"),
+    ("v8.30.1",
+     "CI gitleaks must pin v8.30.1"),
+    ("sha256sum -c",
+     "CI gitleaks must checksum-verify with sha256sum -c"),
+    ("--redact=100",
+     "CI gitleaks must redact fully with --redact=100"),
+    ("fetch-depth: 0",
+     "CI checkout must fetch full history (fetch-depth: 0)"),
+    ("ci_standard_gate",
+     "CI must keep standard gate step ci_standard_gate"),
+    ("ci_verify_contract_clauses",
+     "CI must keep contract verifier step ci_verify_contract_clauses"),
+)
+
+
+def check_ci_gates(ci_text: str) -> list[str]:
+    """Pure: fail if any CORE-10/CORE-11 CI gate is removed or weakened."""
+    errs = []
+    for needle, label in REQUIRED_CI_GATES:
+        if needle not in ci_text:
+            errs.append(f"ci.yml missing required gate: {label} (needle {needle!r})")
+    return errs
+
+
 def check_toolchain_and_ci(toolchain_text: str | None, ci_text: str) -> list[str]:
     """Validate rust-toolchain.toml and pinned CI audit/deny installs."""
     errs = []
@@ -182,11 +225,16 @@ assert check_toolchain_and_ci(
     'channel = "1.95.0"\ncomponents = ["rustfmt", "clippy"]\ntargets = ["wasm32-unknown-unknown"]',
     "cargo install --locked cargo-audit\ncargo audit\ncargo install --locked cargo-deny",
 ) != [], "self-test failed: unpinned CI installs"
+assert check_ci_gates("") != [], "self-test failed: empty ci text must fail"
+assert check_ci_gates(
+    "\n".join(needle for needle, _ in REQUIRED_CI_GATES)
+) == [], "self-test failed: complete CI needles must pass"
 
 tc_path = ROOT / "rust-toolchain.toml"
 tc_text = tc_path.read_text() if tc_path.exists() else None
 ci_text = (ROOT / ".github/workflows/ci.yml").read_text()
 errors.extend(check_toolchain_and_ci(tc_text, ci_text))
+errors.extend(check_ci_gates(ci_text))
 
 if errors:
     print("\n".join(errors)); sys.exit(1)

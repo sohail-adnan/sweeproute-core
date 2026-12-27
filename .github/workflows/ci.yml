@@ -82,7 +82,9 @@ jobs:
           cargo deny --locked check licenses advisories bans sources
 
       - name: ci_standard_gate
-        run: python3 scripts/check_standard.py --base-ref "${{ github.event.pull_request.base.sha || github.event.before }}"
+        run: |
+          python3 -m unittest scripts.test_check_standard_contract
+          python3 scripts/check_standard.py --base-ref "${{ github.event.pull_request.base.sha || github.event.before }}"
 
       - name: ci_verify_contract_clauses
         run: |
