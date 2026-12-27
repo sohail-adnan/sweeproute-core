@@ -214,6 +214,60 @@ fn core18_operator_veto_before_effective_blocks_forever() {
 }
 
 #[test]
+fn core18_restore_keeps_veto_and_pending_across_restart() {
+    let c = change();
+    let (sig, pk) = signed(&c);
+    let pin = |id: &str| (id == "platform-test").then_some(pk);
+    let mut p = policy();
+    p.propose(c.clone(), &sig, &pin, 1_000).unwrap();
+    // Restart during notice: pending survives, replay still rejected.
+    let mut restored = CollectorPolicy::restore(
+        "op-A",
+        84532,
+        p.current(),
+        p.current_epoch(),
+        p.highest_epoch(),
+        p.pending().cloned(),
+        OperatorCollectorLimits::default(),
+    );
+    assert_eq!(
+        restored.propose(c.clone(), &sig, &pin, 1_001),
+        Err(CollectorError::EpochRollback)
+    );
+    assert_eq!(
+        restored
+            .lock_for_new_invoice(1_000 + NOTICE)
+            .target
+            .collector,
+        NEW_COLLECTOR
+    );
+    // Restart after veto: highest epoch kept, vetoed change stays dead.
+    let mut p2 = policy();
+    p2.propose(c.clone(), &sig, &pin, 1_000).unwrap();
+    p2.veto(3, "operator-admin", 2_000).unwrap();
+    let mut restored2 = CollectorPolicy::restore(
+        "op-A",
+        84532,
+        p2.current(),
+        p2.current_epoch(),
+        p2.highest_epoch(),
+        p2.pending().cloned(),
+        OperatorCollectorLimits::default(),
+    );
+    assert_eq!(
+        restored2.propose(c, &sig, &pin, 2_001),
+        Err(CollectorError::EpochRollback)
+    );
+    assert_eq!(
+        restored2
+            .lock_for_new_invoice(1_000 + NOTICE)
+            .target
+            .collector,
+        OLD_COLLECTOR
+    );
+}
+
+#[test]
 fn core18_canonical_bytes_golden_vector() {
     // Golden vector shared with node/cloud adapters: any field-order
     // or domain change breaks this exact byte string.

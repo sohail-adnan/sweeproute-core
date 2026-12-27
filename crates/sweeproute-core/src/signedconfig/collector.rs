@@ -264,6 +264,59 @@ impl CollectorPolicy {
         self.current
     }
 
+    /// Epoch of the change that set the current target; zero before
+    /// any change. Adapters persist this with the current target.
+    pub fn current_epoch(&self) -> u64 {
+        self.current_epoch
+    }
+
+    /// Highest change epoch ever accepted, including vetoed ones.
+    /// Adapters persist this so a restart cannot replay an old or
+    /// vetoed change.
+    pub fn highest_epoch(&self) -> u64 {
+        self.highest_epoch
+    }
+
+    /// The pending change in its notice period, if any, so adapters
+    /// can persist and restore it across restarts.
+    pub fn pending(&self) -> Option<&PlatformCollectorChange> {
+        self.pending.as_ref()
+    }
+
+    /// Restores a policy persisted by an adapter. The audit log is
+    /// the adapter's append-only file; the restored policy starts
+    /// with an empty in-memory log and appends from there. A pending
+    /// change whose epoch is not the highest, or whose old target
+    /// is not current, is dropped fail-closed.
+    pub fn restore(
+        operator_id: &str,
+        chain_id: u64,
+        current: CollectorTarget,
+        current_epoch: u64,
+        highest_epoch: u64,
+        pending: Option<PlatformCollectorChange>,
+        limits: OperatorCollectorLimits,
+    ) -> Self {
+        let pending = pending.filter(|c| {
+            c.operator_id == operator_id
+                && c.chain_id == chain_id
+                && c.epoch == highest_epoch
+                && c.epoch > current_epoch
+                && c.old_factory == current.factory
+                && c.old_collector == current.collector
+        });
+        Self {
+            operator_id: String::from(operator_id),
+            chain_id,
+            current,
+            current_epoch,
+            highest_epoch: highest_epoch.max(current_epoch),
+            pending,
+            limits,
+            audit: Vec::new(),
+        }
+    }
+
     /// The append-only audit log, oldest first.
     pub fn audit_log(&self) -> &[CollectorAuditEntry] {
         &self.audit
