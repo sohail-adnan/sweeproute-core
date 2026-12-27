@@ -248,14 +248,49 @@ mod tests {
 
     #[test]
     fn wire_round_trips_through_signed() {
-        // serde_json is not a core dependency; strictness is proven by
-        // the deny_unknown_fields attribute on every wire struct and
-        // by consumer tests that parse real JSON. Here we pin the
-        // decode/encode round trip the consumers rely on.
         let wire = sample();
         let (cfg, sig) = wire.decode().expect("decode");
         assert_eq!(sig, alloc::vec![0u8; 64]);
         let back = WireConfig::from_signed(&cfg, &sig);
         assert_eq!(back, wire);
+    }
+
+    #[test]
+    fn unknown_json_fields_rejected_at_every_level() {
+        let json = serde_json::to_string(&sample()).expect("serialize");
+        assert!(
+            json.contains("\"keyId\":\"platform-1\""),
+            "camelCase pinned: {json}"
+        );
+        let cases = [
+            json.replacen("\"flags\":0", "\"flags\":0,\"surprise\":1", 1),
+            json.replacen(
+                "\"platformBps\":100",
+                "\"platformBps\":100,\"surprise\":1",
+                1,
+            ),
+            json.replacen("\"defaultTerms\":{", "\"defaultTerms\":{\"surprise\":1,", 1),
+        ];
+        for bad in cases {
+            assert!(
+                serde_json::from_str::<WireConfig>(&bad).is_err(),
+                "unknown field must be rejected: {bad}"
+            );
+        }
+        let bad_mode = json.replace(
+            "\"revocationMode\":\"grace\"",
+            "\"revocationMode\":\"later\"",
+        );
+        let parsed: WireConfig = serde_json::from_str(&bad_mode).expect("shape parses");
+        assert!(
+            parsed.to_signed().is_err(),
+            "unknown revocationMode rejected"
+        );
+        let empty_sig = json.replace(&"00".repeat(64), "");
+        let parsed: WireConfig = serde_json::from_str(&empty_sig).expect("shape parses");
+        assert!(
+            parsed.signature_bytes().is_err(),
+            "empty signature rejected"
+        );
     }
 }
