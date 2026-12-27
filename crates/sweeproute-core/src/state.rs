@@ -4,7 +4,36 @@
 //! already persisted, so adopting core renames code, never stored data.
 
 use crate::errors::CoreError;
-use alloc::string::ToString;
+use alloc::string::{String, ToString};
+
+/// Distinct identity types (clause CORE-17): an operator and a
+/// merchant are different roles, so their identifiers are different
+/// types with no conversion between them. Passing a `MerchantId`
+/// where an `OperatorId` is required does not compile, even when the
+/// raw text is identical. Empty or whitespace-padded text is
+/// rejected rather than silently trimmed into another identity.
+macro_rules! identity_newtype {
+    ($name:ident, $err:expr) => {
+        #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+        pub struct $name(String);
+
+        impl $name {
+            pub fn new(value: &str) -> Result<Self, CoreError> {
+                if value.is_empty() || value.trim() != value {
+                    return Err($err);
+                }
+                Ok(Self(value.to_string()))
+            }
+
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+    };
+}
+
+identity_newtype!(OperatorId, CoreError::EmptyOperatorId);
+identity_newtype!(MerchantId, CoreError::EmptyMerchantId);
 
 macro_rules! status_enum {
     ($name:ident, $(($variant:ident, $wire:literal)),+ $(,)?) => {
@@ -54,6 +83,21 @@ impl InvoiceStatus {
                 | (Confirmed, Confirmed | Swept)
                 | (Swept, Swept)
         )
+    }
+
+    /// Legal transition as a checked step (CORE-17): returns the next
+    /// state, or an error naming the illegal jump. The rule itself
+    /// lives only in [`Self::can_transition_to`]; this adds the
+    /// fail-closed `Result` form callers should use when persisting.
+    pub fn transition_to(self, next: InvoiceStatus) -> Result<Self, CoreError> {
+        if self.can_transition_to(next) {
+            Ok(next)
+        } else {
+            Err(CoreError::IllegalInvoiceTransition {
+                from: self.as_str(),
+                to: next.as_str(),
+            })
+        }
     }
 }
 

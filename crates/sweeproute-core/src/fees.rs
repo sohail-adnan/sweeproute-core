@@ -16,6 +16,71 @@ use crate::constants::{
 };
 use crate::errors::CoreError;
 
+/// Valid-range newtypes (clause CORE-17): an out-of-range fee or a
+/// zero amount cannot be constructed, so callers fail at the boundary
+/// instead of deep inside the quote. Bounds are the existing CORE-1
+/// caps in `constants`; the raw fields on [`SplitRequest`] stay for
+/// existing consumers, and [`SplitRequest::from_validated`] is the
+/// checked construction path.
+macro_rules! capped_newtype {
+    ($name:ident, $inner:ty, $cap:expr, $err:expr) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub struct $name($inner);
+
+        impl $name {
+            pub fn new(value: $inner) -> Result<Self, CoreError> {
+                if value > $cap {
+                    return Err($err(value));
+                }
+                Ok(Self(value))
+            }
+
+            pub const fn get(self) -> $inner {
+                self.0
+            }
+        }
+    };
+}
+
+capped_newtype!(PlatformFeeBps, u16, MAX_PLATFORM_FEE_BPS, |provided| {
+    CoreError::PlatformBpsExceedsCap {
+        provided,
+        max_cap: MAX_PLATFORM_FEE_BPS,
+    }
+});
+capped_newtype!(OperatorFeeBps, u16, MAX_OPERATOR_FEE_BPS, |provided| {
+    CoreError::OperatorBpsExceedsCap {
+        provided,
+        max_cap: MAX_OPERATOR_FEE_BPS,
+    }
+});
+capped_newtype!(
+    FlatFeeUsdMicros,
+    u32,
+    MAX_PLATFORM_FLAT_USD_MICROS,
+    |provided| CoreError::FlatFeeExceedsCap {
+        provided,
+        max_cap: MAX_PLATFORM_FLAT_USD_MICROS,
+    }
+);
+
+/// A token amount in smallest units that is known to be > 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PositiveTokenAmount(u128);
+
+impl PositiveTokenAmount {
+    pub fn new(value: u128) -> Result<Self, CoreError> {
+        if value == 0 {
+            return Err(CoreError::ZeroTokenAmount);
+        }
+        Ok(Self(value))
+    }
+
+    pub const fn get(self) -> u128 {
+        self.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SplitRequest {
     /// Gross deposit amount in smallest token units (or, with
@@ -31,6 +96,33 @@ pub struct SplitRequest {
     /// Gross-up mode (node): quote a gross amount whose split still nets
     /// at least `amount` to the merchant.
     pub customer_pays: bool,
+}
+
+impl SplitRequest {
+    /// Checked construction from valid-range newtypes (CORE-17). The
+    /// one cross-field rule, an operator fee without a collector,
+    /// still fails here instead of at quote time.
+    pub fn from_validated(
+        amount: PositiveTokenAmount,
+        token_decimals: u8,
+        flat_fee_usd_micros: FlatFeeUsdMicros,
+        platform_fee_bps: PlatformFeeBps,
+        operator_fee_bps: OperatorFeeBps,
+        has_operator: bool,
+        customer_pays: bool,
+    ) -> Result<Self, CoreError> {
+        let req = Self {
+            amount: amount.get(),
+            token_decimals,
+            flat_fee_usd_micros: flat_fee_usd_micros.get(),
+            platform_fee_bps: platform_fee_bps.get(),
+            operator_fee_bps: operator_fee_bps.get(),
+            has_operator,
+            customer_pays,
+        };
+        check_caps(&req)?;
+        Ok(req)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

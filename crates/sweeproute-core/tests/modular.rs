@@ -19,7 +19,8 @@ fn core13_registry_lists_every_module_once() {
             "webhook",
             "state",
             "ratelimit",
-            "signedconfig"
+            "signedconfig",
+            "effects"
         ]
     );
     for module in MODULES {
@@ -45,6 +46,7 @@ fn core13_registry_lists_every_module_once() {
         Module::SignedConfig.dependencies(),
         ["ed25519-dalek", "subtle"]
     );
+    assert!(Module::Effects.dependencies().is_empty());
     // Compiled flags match the features this test binary was built with.
     assert_eq!(Module::Fees.is_compiled(), cfg!(feature = "fees"));
     assert_eq!(Module::Evm.is_compiled(), cfg!(feature = "evm"));
@@ -56,6 +58,7 @@ fn core13_registry_lists_every_module_once() {
         Module::SignedConfig.is_compiled(),
         cfg!(feature = "signedconfig")
     );
+    assert_eq!(Module::Effects.is_compiled(), cfg!(feature = "effects"));
 }
 
 #[test]
@@ -87,6 +90,7 @@ fn core13_runtime_disable_never_enables_absent() {
     assert_eq!(Module::from_name("fees"), Ok(Module::Fees));
     assert_eq!(Module::from_name("ratelimit"), Ok(Module::RateLimit));
     assert_eq!(Module::from_name("signedconfig"), Ok(Module::SignedConfig));
+    assert_eq!(Module::from_name("effects"), Ok(Module::Effects));
     assert!(Module::from_name("Fees").is_err());
     assert!(Module::from_name("").is_err());
     assert!(Module::from_name("graphql").is_err());
@@ -157,4 +161,35 @@ fn core13_fees_only_golden_vector() {
         runtime.enable(Module::Fees),
         Err(CoreError::ModuleNotCompiled("fees"))
     );
+}
+
+#[cfg(feature = "effects")]
+#[test]
+fn core17_effects_feature_on_exposes_declared_ports() {
+    use sweeproute_core::effects::{DeclaredEffects, Effect, Pure};
+    assert!(Module::Effects.is_compiled());
+    let mut runtime = RuntimeModules::new();
+    assert!(runtime.is_enabled(Module::Effects));
+    runtime.disable(Module::Effects);
+    assert!(!runtime.is_enabled(Module::Effects));
+    runtime.enable(Module::Effects).unwrap();
+    assert!(runtime.is_enabled(Module::Effects));
+    // Pure work declares no needs and no failure modes.
+    assert!(Pure::NEEDS.is_empty() && Pure::FAILS.is_empty());
+    assert!(!Pure::needs(Effect::Webhook));
+}
+
+#[cfg(not(feature = "effects"))]
+#[test]
+fn core17_effects_feature_on_exposes_declared_ports() {
+    // Off means excluded: the module is absent and runtime
+    // configuration cannot enable it.
+    assert!(!Module::Effects.is_compiled());
+    let mut runtime = RuntimeModules::new();
+    assert!(!runtime.is_enabled(Module::Effects));
+    assert_eq!(
+        runtime.enable(Module::Effects),
+        Err(CoreError::ModuleNotCompiled("effects"))
+    );
+    assert!(!runtime.is_enabled(Module::Effects));
 }

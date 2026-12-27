@@ -51,7 +51,7 @@ jobs:
           cargo check -p sweeproute-core --locked --no-default-features
           cargo test -p sweeproute-core --locked --no-default-features --test modular
           # Each optional module alone must compile and pass the registry tests.
-          for module in fees evm ssrf webhook state ratelimit signedconfig; do
+          for module in fees evm ssrf webhook state ratelimit signedconfig effects; do
             cargo check -p sweeproute-core --locked --no-default-features --features "$module"
             cargo test -p sweeproute-core --locked --no-default-features --features "$module" --test modular
           done
@@ -70,6 +70,11 @@ jobs:
           grep -q "^hmac v" /tmp/tree-webhook.txt
           # Minimal and fees-only builds stay WASM-safe.
           cargo check -p sweeproute-core --locked --target wasm32-unknown-unknown --no-default-features --features fees
+
+      - name: ci_no_hidden_effects_gate
+        run: |
+          python3 scripts/check_no_hidden_effects.py --self-test
+          python3 scripts/check_no_hidden_effects.py
 
       - name: audit
         run: |

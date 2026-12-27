@@ -39,10 +39,12 @@ pub enum Module {
     RateLimit,
     /// Signed config, licence, heartbeat, catch-up, clause CORE-16.
     SignedConfig,
+    /// Declared effects and capability ports, clause CORE-17.
+    Effects,
 }
 
 /// Every optional module, listed exactly once.
-pub const MODULES: [Module; 7] = [
+pub const MODULES: [Module; 8] = [
     Module::Fees,
     Module::Evm,
     Module::Ssrf,
@@ -50,6 +52,7 @@ pub const MODULES: [Module; 7] = [
     Module::State,
     Module::RateLimit,
     Module::SignedConfig,
+    Module::Effects,
 ];
 
 impl Module {
@@ -64,6 +67,7 @@ impl Module {
             Module::State => "state",
             Module::RateLimit => "ratelimit",
             Module::SignedConfig => "signedconfig",
+            Module::Effects => "effects",
         }
     }
 
@@ -82,6 +86,7 @@ impl Module {
             Module::State => "CORE-5",
             Module::RateLimit => "CORE-8",
             Module::SignedConfig => "CORE-16",
+            Module::Effects => "CORE-17",
         }
     }
 
@@ -99,6 +104,7 @@ impl Module {
             Module::State => &[],
             Module::RateLimit => &[],
             Module::SignedConfig => &["ed25519-dalek", "subtle"],
+            Module::Effects => &[],
         }
     }
 
@@ -112,6 +118,7 @@ impl Module {
             Module::State => cfg!(feature = "state"),
             Module::RateLimit => cfg!(feature = "ratelimit"),
             Module::SignedConfig => cfg!(feature = "signedconfig"),
+            Module::Effects => cfg!(feature = "effects"),
         }
     }
 
@@ -137,6 +144,7 @@ impl Module {
             Module::State => 4,
             Module::RateLimit => 5,
             Module::SignedConfig => 6,
+            Module::Effects => 7,
         }
     }
 }
