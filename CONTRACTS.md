@@ -277,7 +277,10 @@ them and they carry no optional dependency beyond `thiserror`.
   → `core13_fees_only_golden_vector`
 - **Ensures:** `CORE-13.E5`: the legacy feature names keep working as
   documented aliases, where `std` enables the `ssrf-url` validator and
-  `serde` enables the `state-serde` derives, and a consumer that wants
+  `serde` enables the `state-serde` derives, `signedconfig-serde`
+  enables the one shared signed-config wire JSON shape
+  (`signedconfig::wire`, strict unknown-field rejection) so node and
+  cloud never copy it, and a consumer that wants
   a module off builds with `--no-default-features` and names only the
   modules it wants
   → `ci_modular_feature_matrix`
