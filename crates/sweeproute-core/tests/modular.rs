@@ -12,7 +12,15 @@ fn core13_registry_lists_every_module_once() {
     let names: Vec<&str> = MODULES.iter().map(|m| m.name()).collect();
     assert_eq!(
         names,
-        ["fees", "evm", "ssrf", "webhook", "state", "ratelimit"]
+        [
+            "fees",
+            "evm",
+            "ssrf",
+            "webhook",
+            "state",
+            "ratelimit",
+            "signedconfig"
+        ]
     );
     for module in MODULES {
         // The Cargo feature has the same name as the module, and every
@@ -33,6 +41,10 @@ fn core13_registry_lists_every_module_once() {
     assert!(Module::Ssrf.dependencies().is_empty());
     assert!(Module::State.dependencies().is_empty());
     assert!(Module::RateLimit.dependencies().is_empty());
+    assert_eq!(
+        Module::SignedConfig.dependencies(),
+        ["ed25519-dalek", "subtle"]
+    );
     // Compiled flags match the features this test binary was built with.
     assert_eq!(Module::Fees.is_compiled(), cfg!(feature = "fees"));
     assert_eq!(Module::Evm.is_compiled(), cfg!(feature = "evm"));
@@ -40,6 +52,10 @@ fn core13_registry_lists_every_module_once() {
     assert_eq!(Module::Webhook.is_compiled(), cfg!(feature = "webhook"));
     assert_eq!(Module::State.is_compiled(), cfg!(feature = "state"));
     assert_eq!(Module::RateLimit.is_compiled(), cfg!(feature = "ratelimit"));
+    assert_eq!(
+        Module::SignedConfig.is_compiled(),
+        cfg!(feature = "signedconfig")
+    );
 }
 
 #[test]
@@ -70,6 +86,7 @@ fn core13_runtime_disable_never_enables_absent() {
     // unknown name is an error rather than a silent no-op.
     assert_eq!(Module::from_name("fees"), Ok(Module::Fees));
     assert_eq!(Module::from_name("ratelimit"), Ok(Module::RateLimit));
+    assert_eq!(Module::from_name("signedconfig"), Ok(Module::SignedConfig));
     assert!(Module::from_name("Fees").is_err());
     assert!(Module::from_name("").is_err());
     assert!(Module::from_name("graphql").is_err());
