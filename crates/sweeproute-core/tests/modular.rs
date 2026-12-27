@@ -193,3 +193,31 @@ fn core17_effects_feature_on_exposes_declared_ports() {
     );
     assert!(!runtime.is_enabled(Module::Effects));
 }
+
+#[cfg(feature = "signedconfig")]
+#[test]
+fn core18_collector_feature_on_exposes_policy() {
+    // The collector-change policy rides the signedconfig module flag:
+    // on exposes it, runtime disable wins, enable restores it.
+    assert!(Module::SignedConfig.is_compiled());
+    let mut runtime = RuntimeModules::new();
+    runtime.disable(Module::SignedConfig);
+    assert!(!runtime.is_enabled(Module::SignedConfig));
+    runtime.enable(Module::SignedConfig).unwrap();
+    assert!(runtime.is_enabled(Module::SignedConfig));
+    let limits = sweeproute_core::signedconfig::collector::OperatorCollectorLimits::default();
+    assert!(limits.veto_allowed);
+}
+
+#[cfg(not(feature = "signedconfig"))]
+#[test]
+fn core18_collector_feature_on_exposes_policy() {
+    // Off: the signedconfig module and its collector policy are not
+    // compiled, and runtime configuration cannot enable them.
+    assert!(!Module::SignedConfig.is_compiled());
+    let mut runtime = RuntimeModules::new();
+    assert_eq!(
+        runtime.enable(Module::SignedConfig),
+        Err(CoreError::ModuleNotCompiled("signedconfig"))
+    );
+}

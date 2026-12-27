@@ -506,6 +506,47 @@ IO or moves money, and no new dependency is added.
   change as one unit
   → `ci_no_hidden_effects_gate`
 
+## CORE-18 — Platform fee collector change, operator-safe (Sohail, 2026-12-27)
+
+The opposite of a vendor-global fee destination switch. The platform
+collector is immutable in a deployed factory, so a change names the
+new factory and collector pair together and is a signed document for
+exactly one operator and chain. Pure and verify-only in the
+`signedconfig` module: no signing key, no secret value, no clock.
+
+- **Ensures:** `CORE-18.E1`: a change applies to new invoices only;
+  an invoice locks its factory and collector pair at creation, the
+  factory is committed in its CREATE2 salt, and an existing deposit
+  keeps its old factory, collector and fee terms forever, while a
+  pending change never affects invoices during its notice period
+  → `core18_new_invoices_only_old_deposit_locked`
+- **Ensures:** `CORE-18.E2`: a tampered, unsigned, unknown-key,
+  wrong-operator or old-epoch (replayed) change is rejected
+  fail-closed, leaving the current target and audit log untouched
+  → `core18_tamper_unsigned_old_wrong_operator_fail_closed`
+- **Ensures:** `CORE-18.E3`: a change needs a distinct second
+  approver, an operator notice period, fee terms inside both the
+  CORE-1 caps and the operator-set caps, a non-zero changed target
+  on the right chain naming the current old target, and a secret
+  manager reference for the signing key, never a plaintext value
+  → `core18_second_approval_notice_cap_and_secret_ref`
+- **Ensures:** `CORE-18.E4`: the operator may veto during the notice
+  period, a vetoed epoch can never be replayed, veto after
+  activation changes nothing, and proposed, vetoed and activated
+  events are append-only audit entries
+  → `core18_operator_veto_before_effective_blocks_forever`
+- **Ensures:** `CORE-18.E5`: the signed canonical bytes are pinned by
+  an exact golden vector shared with the node and cloud adapters,
+  and the policy follows the `signedconfig` feature flag on and off
+  → `core18_canonical_bytes_golden_vector`,
+  `core18_collector_feature_on_exposes_policy`
+- **Failure/Rollback:** `CORE-18.F1`: letting a change reprice or
+  redirect an existing deposit, take effect without notice, second
+  approval or operator caps, survive a veto, or carry a plaintext
+  secret is a contract failure; restore the rule, never weaken this
+  clause, and rollback is reverting this change as one unit
+  → `core18_new_invoices_only_old_deposit_locked`
+
 ## STD — Cross-repo standard adoption (STD-1..STD-10)
 
 Full text: `docs/STANDARD.md`, verbatim in all four repos (byte-identical

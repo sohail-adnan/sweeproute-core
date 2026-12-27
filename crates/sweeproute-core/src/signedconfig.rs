@@ -623,3 +623,5 @@ mod tests;
 
 mod fees;
 pub use fees::*;
+
+pub mod collector;
