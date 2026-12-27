@@ -301,6 +301,62 @@ fn core16_clock_rollback_no_grace_extension() {
 }
 
 #[test]
+fn core16_outage_within_licence_term_stays_active() {
+    let mut c = cfg();
+    c.expires_at = 1000 + 365 * 86_400;
+    let (sig, pk) = signed(&c);
+    let pin = |id: &str| (id == "platform-test").then_some(pk);
+    let mut cache = CachedConfig::new("op-A");
+    cache.apply(c.clone(), &sig, &pin, 1500).unwrap();
+    // No newer config or heartbeat arrives during a long outage.
+    assert_eq!(cache.state(c.expires_at), LicenceState::Active);
+    assert!(may_create_invoice(cache.state(c.expires_at)));
+    assert_eq!(cache.config(), Some(&c));
+}
+
+#[test]
+fn core16_revocation_grace_still_settles_existing() {
+    // The other LicenceState variants are covered by
+    // core16_outage_grace_existing_always_settles.
+    assert!(may_settle_existing(LicenceState::RevocationGrace));
+}
+
+#[test]
+fn core16_rejected_apply_keeps_previous_config_and_state() {
+    let c = cfg();
+    let (sig, pk) = signed(&c);
+    let pin = |id: &str| (id == "platform-test").then_some(pk);
+    let mut cache = CachedConfig::new("op-A");
+    cache.apply(c.clone(), &sig, &pin, 1500).unwrap();
+    // Unsigned newer revocation config is rejected and changes nothing.
+    let mut unsigned = c.clone();
+    unsigned.epoch = 8;
+    unsigned.revoked_at = 1600;
+    unsigned.revocation_mode = RevocationMode::Immediate;
+    unsigned.revocation_reason_code = 3;
+    unsigned.revocation_effective_at = 1600;
+    unsigned.revocation_requested_by = "admin-1".into();
+    unsigned.revocation_second_approver = "admin-2".into();
+    assert_eq!(
+        cache.apply(unsigned, &[], &pin, 1600),
+        Err(ConfigError::Unsigned)
+    );
+    assert_eq!(cache.config(), Some(&c));
+    assert_eq!(cache.state(1600), LicenceState::Active);
+    // Signed but invalid policy at a newer epoch is also rejected.
+    let mut bad = c.clone();
+    bad.epoch = 8;
+    bad.flags = 1 << 20;
+    let (bad_sig, _) = signed(&bad);
+    assert_eq!(
+        cache.apply(bad, &bad_sig, &pin, 1600),
+        Err(ConfigError::InvalidPolicy(PolicyError::UnknownModuleFlag))
+    );
+    assert_eq!(cache.config(), Some(&c));
+    assert_eq!(cache.state(1600), LicenceState::Active);
+}
+
+#[test]
 fn core16_operator_key_isolation_and_shared_token() {
     let hash_a = [1u8; 32];
     let hash_b = [2u8; 32];
