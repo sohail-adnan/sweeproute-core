@@ -5,8 +5,12 @@ encoding, SSRF policy, webhook HMAC signing, fixed-window rate limiting,
 and the merchant/invoice state vocabulary — one implementation instead of
 the copies that lived in `sweeproute-node` and `sweeproute-cloud`.
 
-`CONTRACTS.md` is the clause-first spec (CORE-1…CORE-14, plus the STD
-cross-repo standard) with the node/cloud/contracts mismatch log. Golden vectors in
+`CONTRACTS.md` is the clause-first spec (CORE-1…CORE-15, plus the STD
+cross-repo standard) with the node/cloud/contracts mismatch log.
+`docs/SHARED-VERIFIER-PLAN.md` records the plan to replace the four
+drifted clause-verifier copies with one shared engine (CORE-15), and
+`docs/VOCABULARY.md` is the one merchant / invoice / operator
+vocabulary. Golden vectors in
 `crates/sweeproute-core/tests/golden.rs` are imported from both Rust
 sides and from `sweeproute-contracts`.
 
