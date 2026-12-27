@@ -42,7 +42,7 @@ EXPECTED_FEATURES = {
     "state-serde": ["state", "dep:serde"],
     "std": ["ssrf-url"],
     "signedconfig": ["dep:ed25519-dalek", "dep:subtle", "fees"],
-    "signedconfig-serde": ["signedconfig", "dep:serde", "dep:hex"],
+    "signedconfig-serde": ["signedconfig", "evm", "dep:serde", "dep:hex"],
     "ratelimit": [],
     "evm": ["dep:tiny-keccak", "dep:hex"],
     "webhook": ["dep:hmac", "dep:sha2", "dep:subtle", "dep:hex"],

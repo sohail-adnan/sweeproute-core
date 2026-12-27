@@ -279,7 +279,9 @@ them and they carry no optional dependency beyond `thiserror`.
   documented aliases, where `std` enables the `ssrf-url` validator and
   `serde` enables the `state-serde` derives, `signedconfig-serde`
   enables the one shared signed-config wire JSON shape
-  (`signedconfig::wire`, strict unknown-field rejection) so node and
+  (`signedconfig::wire`, strict unknown-field rejection, including
+  the optional CORE-18 collector change whose address conversion
+  reuses `evm` instead of a second parser) so node and
   cloud never copy it, and a consumer that wants
   a module off builds with `--no-default-features` and names only the
   modules it wants
