@@ -553,3 +553,5 @@ fn core16_locked_rate_committed_in_salt() {
         derive_salt(84532, &factory, &terms(500))
     );
 }
+
+mod collector;
