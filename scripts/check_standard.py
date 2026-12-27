@@ -35,10 +35,27 @@ for sym in SYMBOLS:
     defs = len(re.findall(rf"\b(?:pub\s+)?(?:fn|struct|const)\s+{sym}\b", src))
     if defs != 1:
         errors.append(f"core symbol {sym}: {defs} definitions in src (must be exactly 1)")
-for req in ("docs/STANDARD.md", "rustfmt.toml", "clippy.toml",
+for req in ("docs/STANDARD.md", "docs/SHARED-VERIFIER-PLAN.md",
+            "docs/VOCABULARY.md", "rustfmt.toml", "clippy.toml",
             "quality-baseline.json"):
     if not (ROOT / req).is_file():
         errors.append(f"missing {req} (STD-8/STD-9 standard parity)")
+# CORE-15: canonical plan/vocabulary docs must keep their substance,
+# not just exist as empty shells.
+for doc, needles in (
+    ("docs/SHARED-VERIFIER-PLAN.md",
+     ("SR-DUP-05", "134,197", "hash", "both engines live",
+      "no repository may claim")),
+    ("docs/VOCABULARY.md",
+     ("SR-STD-03", "merchant", "invoice", "operator",
+      "tenants", "projects", "never renamed")),
+):
+    doc_path = ROOT / doc
+    if doc_path.is_file():
+        doc_text = doc_path.read_text()
+        for needle in needles:
+            if needle not in doc_text:
+                errors.append(f"{doc}: missing CORE-15 text {needle!r}")
 std_path = ROOT / "docs/STANDARD.md"
 if std_path.is_file():
     std_text = std_path.read_text()
@@ -130,7 +147,8 @@ if _base_path.is_file():
 contracts = (ROOT / "CONTRACTS.md").read_text()
 for needle in ["CORE-10", "Same-rev consumption", "ratchet zero",
                "merchant / invoice / operator", "WASM waiver",
-               "Quality gates aligned"]:
+               "Quality gates aligned", "CORE-15",
+               "docs/SHARED-VERIFIER-PLAN.md", "docs/VOCABULARY.md"]:
     if needle not in contracts:
         errors.append(f"CONTRACTS.md missing standard clause text: {needle!r}")
 

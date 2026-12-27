@@ -324,6 +324,47 @@ reject a value above `u128::MAX` instead of truncating it.
   → `core14_u128_bounds_exact_and_overflow_fails_closed`
 
 
+## CORE-15 — Shared verifier plan and one vocabulary (Sohail, 2026-12-27)
+
+Canonical texts: `docs/SHARED-VERIFIER-PLAN.md` (SR-DUP-05, SR-DUP-06,
+SR-BLOAT-02) and `docs/VOCABULARY.md` (SR-STD-03). This clause records
+the plan and the vocabulary; it does not claim the shared verifier
+exists yet. The four verifier copies measured on 2026-12-27
+(contracts 32,031 bytes, core 15,892, cloud 38,085, node 48,189;
+134,197 total, no two hashes equal) are still four copies until each
+switch slice lands.
+
+- **Ensures:** `CORE-15.E1`: the shared-verifier plan is the single
+  recorded route to one verifier engine: extract the shared engine
+  into core `scripts/` with a version constant, each consumer keeps
+  only thin configuration plus a copy pinned by exact core revision
+  whose hash continuous integration compares to the core pin, golden
+  self-test fixtures move with the engine, and each old copy is
+  deleted in the same pull request that switches that repository,
+  never leaving both engines live
+  → `ci_standard_gate`
+- **Ensures:** `CORE-15.E2`: no repository claims "no duplication"
+  for the verifier until the hash check is green in all four
+  repositories at their exact heads with one identical implementation
+  hash reported by each run, and the plan changes no clause semantics
+  and weakens no open-clause, PR-gate, or Done-gate rule (CORE-12)
+  → `ci_standard_gate`, `ci_verify_contract_clauses`
+- **Ensures:** `CORE-15.E3`: one vocabulary, merchant / invoice /
+  operator, with the meanings in `docs/VOCABULARY.md`, governs new
+  code, routes, documentation, clauses, and issues; legacy stored
+  names (node tenants = operator account, projects = merchant
+  storefront scope, Solidity recipient field) keep their stored form
+  with the mapping stated, stored wire strings, salt byte layouts,
+  and historical migrations are never renamed under this clause, and
+  cloud prose never describes merchants calling the cloud
+  → `ci_standard_gate`, `core5_state_vocabulary_round_trips`
+- **Failure/Rollback:** `CORE-15.F1`: deleting or hollowing out either
+  canonical document, claiming the verifier is deduplicated before
+  the four-repository hash proof, or using tenant/project/recipient
+  for new work is a contract failure; restore the document and the
+  vocabulary word, and land the switch slices clause-first instead
+  → `ci_standard_gate`
+
 ## STD — Cross-repo standard adoption (STD-1..STD-10)
 
 Full text: `docs/STANDARD.md`, verbatim in all four repos (byte-identical
