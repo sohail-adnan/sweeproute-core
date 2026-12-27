@@ -191,6 +191,8 @@ REQUIRED_CI_GATES = (
      "CI must keep standard gate step ci_standard_gate"),
     ("ci_verify_contract_clauses",
      "CI must keep contract verifier step ci_verify_contract_clauses"),
+    ("ci_no_hidden_effects_gate",
+     "CI must keep hidden side-effect gate step ci_no_hidden_effects_gate"),
 )
 
 

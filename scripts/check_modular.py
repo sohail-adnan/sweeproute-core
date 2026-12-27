@@ -30,6 +30,7 @@ EXPECTED_FEATURES = {
         "state",
         "ratelimit",
         "signedconfig",
+        "effects",
         "std",
         "serde",
     ],
@@ -43,6 +44,7 @@ EXPECTED_FEATURES = {
     "ratelimit": [],
     "evm": ["dep:tiny-keccak", "dep:hex"],
     "webhook": ["dep:hmac", "dep:sha2", "dep:subtle", "dep:hex"],
+    "effects": [],
 }
 
 
