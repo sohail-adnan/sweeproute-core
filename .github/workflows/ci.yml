@@ -51,7 +51,7 @@ jobs:
           cargo check -p sweeproute-core --locked --no-default-features
           cargo test -p sweeproute-core --locked --no-default-features --test modular
           # Each optional module alone must compile and pass the registry tests.
-          for module in fees evm ssrf webhook state ratelimit; do
+          for module in fees evm ssrf webhook state ratelimit signedconfig; do
             cargo check -p sweeproute-core --locked --no-default-features --features "$module"
             cargo test -p sweeproute-core --locked --no-default-features --features "$module" --test modular
           done
@@ -60,11 +60,11 @@ jobs:
           cargo tree -p sweeproute-core --locked --no-default-features --prefix none > /tmp/tree-minimal.txt
           cargo tree -p sweeproute-core --locked --no-default-features --features fees --prefix none > /tmp/tree-fees.txt
           cargo tree -p sweeproute-core --locked --no-default-features --features webhook --prefix none > /tmp/tree-webhook.txt
-          for dep in hmac sha2 subtle tiny-keccak hex url serde; do
+          for dep in hmac sha2 subtle tiny-keccak hex url serde ed25519-dalek; do
             if grep -q "^$dep v" /tmp/tree-minimal.txt; then echo "FAIL minimal build contains $dep"; exit 1; fi
             if grep -q "^$dep v" /tmp/tree-fees.txt; then echo "FAIL fees-only build contains $dep"; exit 1; fi
           done
-          for dep in tiny-keccak url serde; do
+          for dep in tiny-keccak url serde ed25519-dalek; do
             if grep -q "^$dep v" /tmp/tree-webhook.txt; then echo "FAIL webhook-only build contains $dep"; exit 1; fi
           done
           grep -q "^hmac v" /tmp/tree-webhook.txt

@@ -37,16 +37,19 @@ pub enum Module {
     State,
     /// Fixed-window rate-limit policy mathematics, clause CORE-8.
     RateLimit,
+    /// Signed config, licence, heartbeat, catch-up, clause CORE-15.
+    SignedConfig,
 }
 
 /// Every optional module, listed exactly once.
-pub const MODULES: [Module; 6] = [
+pub const MODULES: [Module; 7] = [
     Module::Fees,
     Module::Evm,
     Module::Ssrf,
     Module::Webhook,
     Module::State,
     Module::RateLimit,
+    Module::SignedConfig,
 ];
 
 impl Module {
@@ -60,6 +63,7 @@ impl Module {
             Module::Webhook => "webhook",
             Module::State => "state",
             Module::RateLimit => "ratelimit",
+            Module::SignedConfig => "signedconfig",
         }
     }
 
@@ -77,6 +81,7 @@ impl Module {
             Module::Webhook => "CORE-4",
             Module::State => "CORE-5",
             Module::RateLimit => "CORE-8",
+            Module::SignedConfig => "CORE-15",
         }
     }
 
@@ -93,6 +98,7 @@ impl Module {
             Module::Webhook => &["hmac", "sha2", "subtle", "hex"],
             Module::State => &[],
             Module::RateLimit => &[],
+            Module::SignedConfig => &["ed25519-dalek", "subtle"],
         }
     }
 
@@ -105,6 +111,7 @@ impl Module {
             Module::Webhook => cfg!(feature = "webhook"),
             Module::State => cfg!(feature = "state"),
             Module::RateLimit => cfg!(feature = "ratelimit"),
+            Module::SignedConfig => cfg!(feature = "signedconfig"),
         }
     }
 
@@ -129,6 +136,7 @@ impl Module {
             Module::Webhook => 3,
             Module::State => 4,
             Module::RateLimit => 5,
+            Module::SignedConfig => 6,
         }
     }
 }

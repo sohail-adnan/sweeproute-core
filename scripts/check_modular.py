@@ -14,8 +14,8 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MODULES = ["fees", "evm", "ssrf", "webhook", "state", "ratelimit"]
-OPTIONAL_DEPS = ["subtle", "sha2", "hmac", "tiny-keccak", "hex", "serde", "url"]
+MODULES = ["fees", "evm", "ssrf", "webhook", "state", "ratelimit", "signedconfig"]
+OPTIONAL_DEPS = ["subtle", "sha2", "hmac", "tiny-keccak", "hex", "serde", "url", "ed25519-dalek"]
 
 
 def check(features, dependencies, registry_names, lib_text):

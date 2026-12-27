@@ -5,7 +5,7 @@ encoding, SSRF policy, webhook HMAC signing, fixed-window rate limiting,
 and the merchant/invoice state vocabulary — one implementation instead of
 the copies that lived in `sweeproute-node` and `sweeproute-cloud`.
 
-`CONTRACTS.md` is the clause-first spec (CORE-1…CORE-15, plus the STD
+`CONTRACTS.md` is the clause-first spec (CORE-1…CORE-16, plus the STD
 cross-repo standard) with the node/cloud/contracts mismatch log.
 `docs/SHARED-VERIFIER-PLAN.md` records the plan to replace the four
 drifted clause-verifier copies with one shared engine (CORE-15), and
@@ -54,6 +54,7 @@ enable a module that was not compiled in.
 | `state` | merchant and invoice state vocabulary | CORE-5 | none |
 | `state-serde` | serde derives on the state enums | CORE-5 | `serde` |
 | `ratelimit` | fixed-window rate-limit policy | CORE-8 | none |
+| `signedconfig` | signed config, licence grace, heartbeat, catch-up, operator identity | CORE-15 | `ed25519-dalek`, `subtle` |
 | `full` | every module above | CORE-13 | all of the above |
 
 The foundation modules `constants`, `errors` and `registry` are always

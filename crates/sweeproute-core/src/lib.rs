@@ -13,7 +13,7 @@
 //!
 //! Modular by feature (clause CORE-13): each optional module has a Cargo
 //! feature with the same name as the module (`fees`, `evm`, `ssrf`,
-//! `webhook`, `state`, `ratelimit`), and a module whose feature is off is
+//! `webhook`, `state`, `ratelimit`, `signedconfig`), and a module whose feature is off is
 //! not compiled and does not pull its dependencies into the build. The
 //! foundation modules `constants`, `errors` and `registry` are always
 //! compiled. The default feature set enables every module, so existing
@@ -35,6 +35,8 @@ pub mod fees;
 #[cfg(feature = "ratelimit")]
 pub mod ratelimit;
 pub mod registry;
+#[cfg(feature = "signedconfig")]
+pub mod signedconfig;
 #[cfg(feature = "ssrf")]
 pub mod ssrf;
 #[cfg(feature = "state")]
