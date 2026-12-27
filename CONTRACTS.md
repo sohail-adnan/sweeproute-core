@@ -259,7 +259,7 @@ them and they carry no optional dependency beyond `thiserror`.
 - **Ensures:** `CORE-13.E2`: a module whose feature is off is not
   compiled and its external dependencies are excluded from the build,
   so a `fees`-only build contains no `hmac`, `sha2`, `subtle`,
-  `tiny-keccak`, `hex`, `url` or `serde`, a `webhook`-only build
+  `tiny-keccak`, `hex`, `url`, `serde` or `ed25519-dalek`, a `webhook`-only build
   contains no `tiny-keccak` or `url`, and the minimal build contains
   no optional dependency at all; the default build still enables every
   module so existing consumers keep the same API
@@ -364,6 +364,82 @@ switch slice lands.
   for new work is a contract failure; restore the document and the
   vocabulary word, and land the switch slices clause-first instead
   → `ci_standard_gate`
+## CORE-16 — Signed config, licence grace, heartbeat, catch-up, operator identity (SR-GAP-04, SR-GAP-05, SR-ADD-05, SR-ADD-06, SR-ADD-07, SR-ADD-10)
+
+The cloud is operator control only. It signs one configuration document
+per operator with a platform Ed25519 key whose public half is pinned in
+the node; the node verifies it, caches the last verified document and
+keeps using it while the cloud or Cloudflare is unreachable, because
+settlement is on chain. Verification is native-library only
+(`ed25519-dalek` `verify_strict`) over deterministic canonical bytes
+with a domain separator, never over JSON. The core holds no signing
+key, no secret and no clock; callers pass time in. Sohail decided on
+2026-12-27 that the cloud admin panel controls both revocation modes
+per operator: immediate pauses new invoices on receipt, grace pauses
+them at the signed effective time, and old paid deposits always
+sweep. A cloud outage or heartbeat failure alone is not revocation:
+the cached signed config and licence grace keep the operator working
+until expiry plus grace or a signed revocation arrives.
+
+- **Ensures:** `CORE-16.E1`: a tampered, unsigned, unknown-key,
+  wrong-operator or epoch-rollback config is rejected, and an expired
+  but authentic config still verifies so the grace machine, not the
+  signature check, decides behaviour
+  → `core16_tampered_expired_unsigned_rejected`
+- **Ensures:** `CORE-16.E2`: while the cloud is unreachable the cached
+  config keeps existing merchants and invoices settling with no time
+  limit in every licence state, new invoice creation continues through
+  grace after expiry, and after grace only new invoice creation pauses
+  and resumes by itself when a valid newer config is applied to the
+  cache → `core16_outage_grace_existing_always_settles`
+- **Ensures:** `CORE-16.E3`: the cloud admin panel controls both
+  revocation modes per operator inside the signed config, with mode,
+  grace days, reason code, effective time, signed config version
+  (epoch) and an audit entry; immediate mode pauses new invoices on
+  receipt and requires a distinct second approver, grace mode keeps
+  new invoices working with a warning until the signed effective
+  time and then pauses them, the operator enforces the cached signed
+  policy during a cloud outage, existing paid deposits keep watcher,
+  sweep, webhook and exact split in both modes so funds are never
+  trapped, cloud outage or heartbeat failure alone never revokes,
+  and reactivation is a clean signed config at a newer epoch while
+  replaying any older config is rejected
+  → `core16_revocation_both_modes_and_reactivation`
+- **Ensures:** `CORE-16.E4`: the heartbeat carries only operator
+  identifier, node version, config epoch, licence state, health,
+  counts, sequence and time, with no field that can carry funds, keys
+  or secrets, and heartbeat failure changes nothing locally because
+  local licence state never reads heartbeat results
+  → `core16_heartbeat_allowlist_no_secrets`
+- **Ensures:** `CORE-16.E5`: catch-up audit events carry a per-operator
+  monotonic sequence, the inbox deduplicates on operator plus
+  sequence, and replaying a batch after an outage applies nothing
+  twice and does not move the watermark
+  → `core16_duplicate_catchup_no_duplicate`
+- **Ensures:** `CORE-16.E6`: the cache remembers the highest config
+  epoch and the latest trusted time it has seen, so clock rollback
+  cannot extend grace → `core16_clock_rollback_no_grace_extension`
+- **Ensures:** `CORE-16.E7`: each operator key is scoped and
+  revocable, only its hash is stored, operator identity comes from the
+  key record and never from a claimed identifier in the request, a
+  revoked or wrong-scope key is rejected without affecting other
+  operators, and the shared token is rejected when operator keys are
+  required → `core16_operator_key_isolation_and_shared_token`
+- **Ensures:** `CORE-16.E8`: the admin cannot trap funds, change old
+  deposit terms, enable an absent module, or access operator or
+  merchant secrets through this policy, because fee terms above the
+  CORE-1 caps, unknown or uncompiled module flags, inconsistent
+  revocation fields and immediate revocation without a distinct
+  second approver are rejected even when correctly signed, and no
+  field can carry a secret
+  → `core16_admin_limits_cannot_trap_or_exceed`
+- **Failure/Rollback:** `CORE-16.F1`: weakening signature verification,
+  letting licence state block settlement of existing paid deposits,
+  trusting a claimed operator identifier, or adding a funds, key or
+  secret field to the heartbeat is a contract failure; restore the
+  rule, never weaken this clause
+  → `core16_tampered_expired_unsigned_rejected`
+
 
 ## STD — Cross-repo standard adoption (STD-1..STD-10)
 
