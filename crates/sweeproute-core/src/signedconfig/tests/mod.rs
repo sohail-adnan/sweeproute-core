@@ -1,4 +1,4 @@
-//! CORE-15 tests. Clause first, failing first: these failed to
+//! CORE-16 tests. Clause first, failing first: these failed to
 //! compile before the module existed.
 use super::*;
 use ed25519_dalek::{Signer, SigningKey};
@@ -32,7 +32,7 @@ fn signed(c: &SignedConfig) -> (Vec<u8>, [u8; 32]) {
 }
 
 #[test]
-fn core15_tampered_expired_unsigned_rejected() {
+fn core16_tampered_expired_unsigned_rejected() {
     let c = cfg();
     let (sig, pk) = signed(&c);
     let pin = |id: &str| (id == "platform-test").then_some(pk);
@@ -63,7 +63,7 @@ fn core15_tampered_expired_unsigned_rejected() {
 }
 
 #[test]
-fn core15_outage_grace_existing_always_settles() {
+fn core16_outage_grace_existing_always_settles() {
     let c = cfg();
     let (sig, pk) = signed(&c);
     let pin = |id: &str| (id == "platform-test").then_some(pk);
@@ -105,7 +105,7 @@ fn core15_outage_grace_existing_always_settles() {
 }
 
 #[test]
-fn core15_revocation_both_modes_and_reactivation() {
+fn core16_revocation_both_modes_and_reactivation() {
     let pin_of = |pk: [u8; 32]| move |id: &str| (id == "platform-test").then_some(pk);
     // Immediate mode: receipt pauses new invoices at once, even with
     // the local clock before revoked_at; old paid deposits sweep.
@@ -182,7 +182,7 @@ fn core15_revocation_both_modes_and_reactivation() {
 }
 
 #[test]
-fn core15_admin_limits_cannot_trap_or_exceed() {
+fn core16_admin_limits_cannot_trap_or_exceed() {
     let (_, pk) = signed(&cfg());
     let pin = |id: &str| (id == "platform-test").then_some(pk);
     // Correctly signed but over the CORE-1 fee cap: rejected.
@@ -243,7 +243,7 @@ fn core15_admin_limits_cannot_trap_or_exceed() {
 }
 
 #[test]
-fn core15_heartbeat_allowlist_no_secrets() {
+fn core16_heartbeat_allowlist_no_secrets() {
     let h = Heartbeat {
         operator_id: "op-A".into(),
         node_version: "0.1.0".into(),
@@ -268,7 +268,7 @@ fn core15_heartbeat_allowlist_no_secrets() {
 }
 
 #[test]
-fn core15_duplicate_catchup_no_duplicate() {
+fn core16_duplicate_catchup_no_duplicate() {
     let ev = |seq: u64| AuditEvent {
         operator_id: "op-A".into(),
         seq,
@@ -288,7 +288,7 @@ fn core15_duplicate_catchup_no_duplicate() {
 }
 
 #[test]
-fn core15_clock_rollback_no_grace_extension() {
+fn core16_clock_rollback_no_grace_extension() {
     let c = cfg();
     let (sig, pk) = signed(&c);
     let pin = |id: &str| (id == "platform-test").then_some(pk);
@@ -301,7 +301,7 @@ fn core15_clock_rollback_no_grace_extension() {
 }
 
 #[test]
-fn core15_operator_key_isolation_and_shared_token() {
+fn core16_operator_key_isolation_and_shared_token() {
     let hash_a = [1u8; 32];
     let hash_b = [2u8; 32];
     let key_a = OperatorKey {
@@ -358,7 +358,7 @@ fn core15_operator_key_isolation_and_shared_token() {
 }
 
 #[test]
-fn core15_fee_policy_preview_bounds_and_locking() {
+fn core16_fee_policy_preview_bounds_and_locking() {
     let pin_of = |pk: [u8; 32]| move |id: &str| (id == "platform-test").then_some(pk);
     // Policy: default $1+1%, tier at $10k/week -> $0.50+0.50%,
     // operator override $0.80+0.80%, merchant m-1 $0.10+0.10%,
@@ -471,7 +471,7 @@ fn core15_fee_policy_preview_bounds_and_locking() {
 
 #[cfg(feature = "evm")]
 #[test]
-fn core15_locked_rate_committed_in_salt() {
+fn core16_locked_rate_committed_in_salt() {
     // The locked rate goes into DepositTerms, which the CREATE2
     // salt commits: same locked terms, same salt, whatever a newer
     // config says; different rate, different deposit address scope.

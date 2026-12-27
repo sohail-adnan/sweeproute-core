@@ -37,7 +37,7 @@ pub enum Module {
     State,
     /// Fixed-window rate-limit policy mathematics, clause CORE-8.
     RateLimit,
-    /// Signed config, licence, heartbeat, catch-up, clause CORE-15.
+    /// Signed config, licence, heartbeat, catch-up, clause CORE-16.
     SignedConfig,
 }
 
@@ -81,7 +81,7 @@ impl Module {
             Module::Webhook => "CORE-4",
             Module::State => "CORE-5",
             Module::RateLimit => "CORE-8",
-            Module::SignedConfig => "CORE-15",
+            Module::SignedConfig => "CORE-16",
         }
     }
 

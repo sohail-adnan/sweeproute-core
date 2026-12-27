@@ -54,7 +54,7 @@ enable a module that was not compiled in.
 | `state` | merchant and invoice state vocabulary | CORE-5 | none |
 | `state-serde` | serde derives on the state enums | CORE-5 | `serde` |
 | `ratelimit` | fixed-window rate-limit policy | CORE-8 | none |
-| `signedconfig` | signed config, licence grace, heartbeat, catch-up, operator identity | CORE-15 | `ed25519-dalek`, `subtle` |
+| `signedconfig` | signed config, licence grace, heartbeat, catch-up, operator identity | CORE-16 | `ed25519-dalek`, `subtle` |
 | `full` | every module above | CORE-13 | all of the above |
 
 The foundation modules `constants`, `errors` and `registry` are always

@@ -1,5 +1,5 @@
 //! Signed config, licence grace, heartbeat, catch-up and per-operator
-//! identity policy (clause CORE-15, SR-GAP-04/05, SR-ADD-05/06/07/10).
+//! identity policy (clause CORE-16, SR-GAP-04/05, SR-ADD-05/06/07/10).
 //!
 //! Pure and verify-only: no signing key, no secret storage, no IO and
 //! no clock. The cloud signs one config per operator; the node pins the
@@ -84,7 +84,7 @@ pub struct SignedConfig {
     pub revocation_requested_by: String,
     /// Second approver, required and distinct for `Immediate`.
     pub revocation_second_approver: String,
-    /// Signed fee policy (CORE-15.E9): platform default USD 1.00
+    /// Signed fee policy (CORE-16.E9): platform default USD 1.00
     /// plus 1.00 percent, weekly-volume tiers, per-operator and
     /// per-merchant overrides, operator markup separate.
     pub fee_policy: FeePolicy,

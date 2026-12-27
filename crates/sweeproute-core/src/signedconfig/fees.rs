@@ -1,4 +1,4 @@
-//! Signed fee policy (CORE-15.E9): platform default USD 1.00 plus
+//! Signed fee policy (CORE-16.E9): platform default USD 1.00 plus
 //! 1.00 percent, weekly-volume tiers, per-operator and per-merchant
 //! overrides, operator markup separate, rate locked at invoice.
 
