@@ -433,6 +433,43 @@ fn core8_rate_limit_vectors_both_sides() {
 }
 
 #[test]
+fn core8_rate_limit_wait_report_vectors() {
+    // Node shape: limit 3 / 60s. Window covering 1000..=1019 ends at 1020.
+    let mut rl = RateLimiter::new(3, 60);
+    // A key never seen has a slot now.
+    assert_eq!(rl.retry_after_secs("login:1.2.3.4", 1003), 0);
+    assert!(rl.allow("login:1.2.3.4", 1000));
+    assert!(rl.allow("login:1.2.3.4", 1001));
+    // Partially filled: still a slot, report stays 0.
+    assert_eq!(rl.retry_after_secs("login:1.2.3.4", 1002), 0);
+    assert!(rl.allow("login:1.2.3.4", 1002));
+    // Full: the report is the exact remainder of the window.
+    assert_eq!(rl.retry_after_secs("login:1.2.3.4", 1003), 17);
+    assert_eq!(rl.retry_after_secs("login:1.2.3.4", 1019), 1);
+    // Reporting is not a hit: allow still refuses inside the window...
+    assert!(!rl.allow("login:1.2.3.4", 1019));
+    // ...and the rollover opens a fresh slot with a zero report.
+    assert_eq!(rl.retry_after_secs("login:1.2.3.4", 1020), 0);
+    assert!(rl.allow("login:1.2.3.4", 1020));
+    // Cloud shape: limit 2 / 60s. Window covering 100..=119 ends at 120.
+    let mut rl = RateLimiter::new(2, 60);
+    assert!(rl.allow("client-1", 100));
+    assert!(rl.allow("client-1", 101));
+    assert_eq!(rl.retry_after_secs("client-1", 102), 18);
+    assert_eq!(rl.retry_after_secs("client-2", 102), 0);
+    assert_eq!(rl.retry_after_secs("client-1", 120), 0);
+    // Fail-closed cap: an unseen key at the tracked-key cap reports the
+    // window remainder, matching the refusal allow gives it.
+    let mut rl = RateLimiter::new(2, 60);
+    for i in 0..10_000 {
+        assert!(rl.allow(&format!("s{i}"), 1000));
+    }
+    assert_eq!(rl.retry_after_secs("overflow-new-key", 1000), 20);
+    // A tracked key under its own limit still reports a free slot.
+    assert_eq!(rl.retry_after_secs("s0", 1000), 0);
+}
+
+#[test]
 fn core7_chain_registry_pins() {
     let ids: Vec<u64> = SUPPORTED_CHAINS.iter().map(|c| c.chain_id).collect();
     assert_eq!(ids, vec![8453, 84532, 56, 97]);

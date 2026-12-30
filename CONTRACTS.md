@@ -119,6 +119,21 @@ onto these names; stored wire strings do not change.
   eviction past 10_000 keys (node) so keys cannot grow memory unbounded.
 - Test: `core8_rate_limit_vectors_both_sides`.
 
+## CORE-8.1 — Wait report for refused keys
+
+- `RateLimiter::retry_after_secs(key, now_secs)` reports how long a
+  refused key waits: 0 while a slot is available at `now_secs` (unseen
+  key, stale bucket, or count under the limit), otherwise the whole
+  seconds until the key's current window ends. The fail-closed cases
+  (zero limit; unseen key at the tracked-key cap) also report the window
+  remainder, so the report never under-states a refusal.
+- The report is pure: it counts no hit, inserts no bucket, and mutates
+  nothing; `allow` semantics are unchanged and eviction stays in
+  `allow`. Consumers may wait on the report (node invoice creation) and
+  carry it on refusals as the `Retry-After` value.
+- Tests: `core8_rate_limit_wait_report_vectors` (golden),
+  `wait_report_*` (unit, in `ratelimit.rs`).
+
 ## CORE-9 — Pure, WASM-safe, no secrets/IO
 
 - `#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`; native libraries
