@@ -20,6 +20,7 @@ fn cfg() -> SignedConfig {
         revocation_second_approver: String::new(),
         fee_policy: FeePolicy::platform_default(),
         flags: 0,
+        region_switches: RegionSwitches::empty(),
     }
 }
 fn signed(c: &SignedConfig) -> (Vec<u8>, [u8; 32]) {
@@ -555,3 +556,4 @@ fn core16_locked_rate_committed_in_salt() {
 }
 
 mod collector;
+mod region;

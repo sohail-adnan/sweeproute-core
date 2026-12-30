@@ -90,6 +90,10 @@ pub struct SignedConfig {
     pub fee_policy: FeePolicy,
     /// Module feature flag bits, default-safe.
     pub flags: u64,
+    /// Per-region fiat rail switches decided by the cloud admin
+    /// for this operator (CORE-16.E10). Empty means the config
+    /// decides no region; see `regions` for the authority rule.
+    pub region_switches: RegionSwitches,
 }
 
 /// Why a config was rejected.
@@ -137,6 +141,16 @@ pub fn canonical_bytes(c: &SignedConfig) -> Vec<u8> {
     out.extend_from_slice(&c.revocation_reason_code.to_be_bytes());
     push_fee_policy(&mut out, &c.fee_policy);
     out.extend_from_slice(&c.flags.to_be_bytes());
+    // Region switches (CORE-16.E10) append only when the config
+    // decides at least one region. A config that decides none
+    // keeps the exact canonical bytes it had before this field
+    // existed, so every signature issued earlier still verifies;
+    // a config that decides any region signs the extended bytes,
+    // so stripping the field from the wire breaks its signature.
+    if !c.region_switches.is_empty() {
+        out.extend_from_slice(&c.region_switches.decided_mask.to_be_bytes());
+        out.extend_from_slice(&c.region_switches.enabled_mask.to_be_bytes());
+    }
     out
 }
 
@@ -515,6 +529,12 @@ pub enum PolicyError {
     /// Flags name a module bit that does not exist or was not
     /// compiled into this node.
     UnknownModuleFlag,
+    /// Region switches name a region bit this build does not
+    /// know.
+    UnknownRegionFlag,
+    /// Region switches mark a region on without deciding it, so
+    /// the map has no single meaning.
+    RegionSwitchInconsistent,
     /// Revocation fields are inconsistent with the chosen mode.
     RevocationInconsistent,
     /// Immediate revocation lacks a distinct second approver.
@@ -528,6 +548,12 @@ pub fn validate_policy(c: &SignedConfig) -> Result<(), PolicyError> {
     validate_fee_policy(&c.fee_policy)?;
     if c.flags & !KNOWN_MODULE_FLAGS != 0 {
         return Err(PolicyError::UnknownModuleFlag);
+    }
+    if c.region_switches.decided_mask & !KNOWN_REGION_MASK != 0 {
+        return Err(PolicyError::UnknownRegionFlag);
+    }
+    if c.region_switches.enabled_mask & !c.region_switches.decided_mask != 0 {
+        return Err(PolicyError::RegionSwitchInconsistent);
     }
     if c.revoked_at == 0 {
         if c.revocation_effective_at != 0 || c.revocation_reason_code != 0 {
@@ -624,5 +650,7 @@ mod tests;
 mod fees;
 pub use fees::*;
 pub mod collector;
+mod regions;
+pub use regions::*;
 #[cfg(feature = "signedconfig-serde")]
 pub mod wire;
