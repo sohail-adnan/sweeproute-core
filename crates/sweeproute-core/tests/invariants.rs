@@ -725,6 +725,55 @@ fn core8_prop_rate_limiter_admits_refuses_recovers_and_isolates() {
     assert_eq!(rl.tracked_keys(), 1);
 }
 
+#[test]
+fn core8_prop_wait_report_matches_allow_and_is_pure() {
+    let mut rng = Lcg::new(0xC0DE_000C);
+    for _ in 0..200 {
+        let limit = rng.range_u64(1, 10) as u32;
+        let window_secs = rng.range_u64(1, 120);
+        let mut rl = RateLimiter::new(limit, window_secs);
+
+        let w0 = rng.range_u64(0, 10_000) * window_secs;
+        let w1 = w0 + window_secs;
+        let key_full = format!("full-{}", rng.next_u64());
+        let key_open = format!("open-{}", rng.next_u64());
+        let key_unseen = format!("unseen-{}", rng.next_u64());
+
+        // Never-seen key reports 0 and does not mutate tracked_keys.
+        assert_eq!(rl.retry_after_secs(&key_unseen, w0), 0);
+        assert_eq!(rl.tracked_keys(), 0);
+
+        // Fill `key_full` up to `limit - 1`, checking report stays 0.
+        for _ in 0..(limit - 1) {
+            assert_eq!(rl.retry_after_secs(&key_full, w0), 0);
+            assert!(rl.allow(&key_full, w0));
+        }
+        assert_eq!(rl.retry_after_secs(&key_full, w0), 0);
+        assert!(rl.allow(&key_full, w0));
+
+        // Open key has 0 hits (or 1 hit if limit > 1), still reports 0.
+        if limit > 1 {
+            assert!(rl.allow(&key_open, w0));
+        }
+        assert_eq!(rl.retry_after_secs(&key_open, w0), 0);
+
+        let tracked_before = rl.tracked_keys();
+        // Check multiple offsets inside [w0 .. w1) and exact rollover at w1.
+        for offset in [0, 1, window_secs / 2, window_secs - 1] {
+            let now = w0 + offset;
+            assert_eq!(rl.retry_after_secs(&key_full, now), w1 - now);
+            assert_eq!(rl.retry_after_secs(&key_open, now), 0);
+            assert_eq!(rl.retry_after_secs(&key_unseen, now), 0);
+            assert_eq!(rl.tracked_keys(), tracked_before);
+            assert!(!rl.allow(&key_full, now));
+        }
+
+        // Exact rollover second: report reaches 0 and allow succeeds again.
+        assert_eq!(rl.retry_after_secs(&key_full, w1), 0);
+        assert!(rl.allow(&key_full, w1));
+    }
+}
+
 // CORE-5: State vocabulary invariants
 
 #[test]
