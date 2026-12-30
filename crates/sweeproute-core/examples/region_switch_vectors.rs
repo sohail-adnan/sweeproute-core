@@ -40,7 +40,7 @@ fn sign_wire(sk: &SigningKey, cfg: &SignedConfig) -> WireConfig {
     WireConfig::from_signed(cfg, &sig)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Test-only throwaway key, never a real key.
     let sk = SigningKey::from_bytes(&[7u8; 32]);
 
@@ -48,6 +48,7 @@ fn main() {
     let epoch_10 = base_config(10, RegionSwitches::empty().with(RailRegion::Upi, true));
 
     let vectors = vec![sign_wire(&sk, &epoch_9), sign_wire(&sk, &epoch_10)];
-    let json = serde_json::to_string_pretty(&vectors).expect("serialize WireConfig vectors");
+    let json = serde_json::to_string_pretty(&vectors)?;
     println!("{json}");
+    Ok(())
 }
