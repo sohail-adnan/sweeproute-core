@@ -65,5 +65,9 @@ required-features = ["full"]
 name = "invariants"
 required-features = ["full"]
 
+[[test]]
+name = "invariants_security_state"
+required-features = ["full"]
+
 [dev-dependencies]
 serde_json.workspace = true
