@@ -15,7 +15,10 @@ use alloc::{
 use serde::{Deserialize, Serialize};
 
 use super::collector::PlatformCollectorChange;
-use super::{FeePolicy, FeeTerms, MerchantOverride, RevocationMode, SignedConfig, VolumeTier};
+use super::{
+    FeePolicy, FeeTerms, MerchantOverride, RailRegion, RegionSwitches, RevocationMode,
+    SignedConfig, VolumeTier,
+};
 use crate::evm::{format_eip55, parse_address};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +145,12 @@ pub struct WireConfig {
     pub revocation_second_approver: String,
     pub fee_policy: WireFeePolicy,
     pub flags: u64,
+    /// Per-region fiat rail switches decided for this operator
+    /// (CORE-16.E10). Only decided regions are listed; the field
+    /// is absent when the config decides none, so wire documents
+    /// written before this field existed still parse unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub region_switches: Vec<WireRegionSwitch>,
     /// Optional signed platform collector change (CORE-18). Absent
     /// on ordinary configs; when present the node verifies it first
     /// and a rejection refuses the whole wire fail-closed. It is
@@ -150,6 +159,17 @@ pub struct WireConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collector_change: Option<WireCollectorChange>,
     pub signature_hex: String,
+}
+
+/// One decided region switch on the wire. The region is named,
+/// never numbered, so an admin reading the document sees exactly
+/// what the cloud decided; unknown or repeated names are refused
+/// by `WireConfig::to_signed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WireRegionSwitch {
+    pub region: String,
+    pub enabled: bool,
 }
 
 /// Wire JSON form of one signed platform collector change
@@ -261,6 +281,17 @@ impl WireConfig {
             revocation_second_approver: cfg.revocation_second_approver.clone(),
             fee_policy: WireFeePolicy::from(&cfg.fee_policy),
             flags: cfg.flags,
+            region_switches: RailRegion::ALL
+                .iter()
+                .filter_map(|region| {
+                    cfg.region_switches
+                        .cloud_value(*region)
+                        .map(|enabled| WireRegionSwitch {
+                            region: region.wire().to_string(),
+                            enabled,
+                        })
+                })
+                .collect(),
             collector_change: None,
             signature_hex: hex::encode(signature),
         }
@@ -272,6 +303,15 @@ impl WireConfig {
             "grace" => RevocationMode::Grace,
             other => return Err(format!("unknown revocationMode '{other}'")),
         };
+        let mut region_switches = RegionSwitches::empty();
+        for entry in &self.region_switches {
+            let region = RailRegion::from_wire(&entry.region)
+                .ok_or_else(|| format!("unknown region '{}'", entry.region))?;
+            if region_switches.cloud_value(region).is_some() {
+                return Err(format!("duplicate region '{}'", entry.region));
+            }
+            region_switches = region_switches.with(region, entry.enabled);
+        }
         Ok(SignedConfig {
             key_id: self.key_id.clone(),
             operator_id: self.operator_id.clone(),
@@ -288,6 +328,7 @@ impl WireConfig {
             revocation_second_approver: self.revocation_second_approver.clone(),
             fee_policy: FeePolicy::from(self.fee_policy.clone()),
             flags: self.flags,
+            region_switches,
         })
     }
 
@@ -347,6 +388,7 @@ mod tests {
             revocation_requested_by: String::new(),
             revocation_second_approver: String::new(),
             flags: 0,
+            region_switches: alloc::vec![],
             collector_change: None,
             signature_hex: "00".repeat(64),
         }
@@ -408,6 +450,74 @@ mod tests {
             parsed.signature_bytes().is_err(),
             "empty signature rejected"
         );
+    }
+
+    #[test]
+    fn region_switches_ride_wire_and_decode() {
+        // Absent when nothing is decided: old JSON still parses
+        // and the field stays out of the serialized form.
+        let plain = serde_json::to_string(&sample()).expect("serialize");
+        assert!(!plain.contains("regionSwitches"), "{plain}");
+        let parsed: WireConfig = serde_json::from_str(&plain).expect("parse");
+        assert_eq!(parsed.region_switches.len(), 0);
+        assert!(parsed
+            .to_signed()
+            .expect("signed")
+            .region_switches
+            .is_empty());
+
+        // Decided regions ride by name and decode to the masks.
+        let mut wire = sample();
+        wire.region_switches = alloc::vec![
+            WireRegionSwitch {
+                region: String::from("upi"),
+                enabled: true,
+            },
+            WireRegionSwitch {
+                region: String::from("gulf"),
+                enabled: false,
+            },
+        ];
+        let json = serde_json::to_string(&wire).expect("serialize");
+        assert!(json.contains("\"regionSwitches\""), "{json}");
+        let back: WireConfig = serde_json::from_str(&json).expect("parse");
+        assert_eq!(back, wire);
+        let signed = back.to_signed().expect("signed");
+        assert_eq!(
+            signed.region_switches.cloud_value(RailRegion::Upi),
+            Some(true)
+        );
+        assert_eq!(
+            signed.region_switches.cloud_value(RailRegion::Gulf),
+            Some(false)
+        );
+        assert_eq!(signed.region_switches.cloud_value(RailRegion::Spei), None);
+        // And back out: from_signed reproduces the same wire list.
+        let out = WireConfig::from_signed(&signed, &[0u8; 64]);
+        assert_eq!(out.region_switches, wire.region_switches);
+
+        // Unknown and repeated region names are refused.
+        let mut bad = sample();
+        bad.region_switches = alloc::vec![WireRegionSwitch {
+            region: String::from("atlantis"),
+            enabled: true,
+        }];
+        assert!(bad.to_signed().is_err(), "unknown region refused");
+        let mut dup = sample();
+        dup.region_switches = alloc::vec![
+            WireRegionSwitch {
+                region: String::from("upi"),
+                enabled: true,
+            },
+            WireRegionSwitch {
+                region: String::from("upi"),
+                enabled: false,
+            },
+        ];
+        assert!(dup.to_signed().is_err(), "duplicate region refused");
+        // Unknown fields inside a region entry are rejected.
+        let bad_json = json.replacen("\"region\":\"upi\"", "\"region\":\"upi\",\"surprise\":1", 1);
+        assert!(serde_json::from_str::<WireConfig>(&bad_json).is_err());
     }
 
     fn sample_collector() -> WireCollectorChange {

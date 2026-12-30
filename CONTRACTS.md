@@ -467,6 +467,28 @@ until expiry plus grace or a signed revocation arrives.
   newer config, and the cached signed policy is enforced locally
   during a cloud outage
   → `core16_fee_policy_preview_bounds_and_locking`
+- **Ensures:** `CORE-16.E10`: the signed config carries per-region
+  fiat rail switches (Sohail, 2026-12-30): each region (UPI, SEPA,
+  KHQR, the Europe QR pack, SPEI, Egypt IPN, the Gulf pack and the
+  six EMVCo schemes) is decided per operator in the cloud, travels
+  inside the signed config, and is enforced by the node at
+  instruction creation only, so an instruction already created
+  still claims and confirms after its region is switched off; a
+  signed value is final in both directions and no local value can
+  override it, local central-config values are only the fallback
+  before the first verified config arrives, and a region nobody
+  decided is on by default so an upgrade never silently turns a
+  working rail off; the canonical bytes append the two switch
+  masks only when at least one region is decided, so a config
+  deciding none keeps the exact bytes it had before this field
+  existed and every earlier signature still verifies, while
+  stripping the field from a decided config breaks its signature;
+  unknown region bits and a region marked on without being
+  decided are rejected even when correctly signed
+  → `core16_region_switches_canonical_golden_vector`,
+  `core16_region_switches_absent_keeps_legacy_canonical_bytes`,
+  `core16_region_switches_resolution_authority`,
+  `core16_region_switches_policy_limits`
 - **Failure/Rollback:** `CORE-16.F1`: weakening signature verification,
   letting licence state block settlement of existing paid deposits,
   trusting a claimed operator identifier, or adding a funds, key or
