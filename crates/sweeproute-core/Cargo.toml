@@ -65,6 +65,10 @@ required-features = ["full"]
 name = "invariants"
 required-features = ["full"]
 
+[[test]]
+name = "invariants_security_state"
+required-features = ["full"]
+
 [[example]]
 name = "region_switch_vectors"
 required-features = ["full"]

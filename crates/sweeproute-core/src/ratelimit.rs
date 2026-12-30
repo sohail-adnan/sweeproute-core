@@ -122,4 +122,52 @@ mod tests {
         assert_eq!(rl.retry_after_secs("k", 1020), 0);
         assert!(rl.allow("k", 1020));
     }
+
+    #[test]
+    fn wait_report_one_second_and_zero_clamped_window() {
+        let mut rl = RateLimiter::new(1, 1);
+        assert_eq!(rl.retry_after_secs("k", 42), 0);
+        assert!(rl.allow("k", 42));
+        assert_eq!(rl.retry_after_secs("k", 42), 1);
+        assert!(!rl.allow("k", 42));
+        assert_eq!(rl.retry_after_secs("k", 43), 0);
+        assert!(rl.allow("k", 43));
+
+        let mut rl_clamped = RateLimiter::new(1, 0);
+        assert!(rl_clamped.allow("k", 42));
+        assert_eq!(rl_clamped.retry_after_secs("k", 42), 1);
+        assert_eq!(rl_clamped.retry_after_secs("k", 43), 0);
+    }
+
+    #[test]
+    fn wait_report_zero_limit_and_independent_keys() {
+        let mut rl = RateLimiter::new(2, 10);
+        assert!(rl.allow("a", 10));
+        assert!(rl.allow("a", 11));
+        assert!(rl.allow("b", 11));
+        assert_eq!(rl.retry_after_secs("a", 12), 8);
+        assert_eq!(rl.retry_after_secs("b", 12), 0);
+        assert_eq!(rl.retry_after_secs("c", 12), 0);
+        assert_eq!(rl.tracked_keys(), 2);
+
+        let mut rl_zero = RateLimiter::new(0, 10);
+        assert_eq!(rl_zero.retry_after_secs("a", 12), 8);
+        assert!(!rl_zero.allow("a", 12));
+        assert_eq!(rl_zero.retry_after_secs("a", 20), 10);
+        assert!(!rl_zero.allow("a", 20));
+    }
+
+    #[test]
+    fn wait_report_is_pure_and_consistent_with_allow_across_boundary() {
+        let mut rl = RateLimiter::new(1, 5);
+        // Window [10..15)
+        assert!(rl.allow("k", 10));
+        for now in 10..15 {
+            assert_eq!(rl.retry_after_secs("k", now), 15 - now);
+            assert!(!rl.allow("k", now));
+        }
+        assert_eq!(rl.tracked_keys(), 1);
+        assert_eq!(rl.retry_after_secs("k", 15), 0);
+        assert!(rl.allow("k", 15));
+    }
 }

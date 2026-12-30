@@ -470,6 +470,97 @@ fn core8_rate_limit_wait_report_vectors() {
 }
 
 #[test]
+fn core8_rate_limit_wait_report_boundary_and_one_sec_window() {
+    // Window [960..1020) of length 60: exact remainder at multiple offsets
+    // and exact boundary rollover at 1019 -> 1020.
+    let mut rl = RateLimiter::new(2, 60);
+    assert_eq!(rl.retry_after_secs("never-seen", 960), 0);
+    assert_eq!(rl.tracked_keys(), 0);
+
+    assert!(rl.allow("k", 960));
+    assert_eq!(rl.retry_after_secs("k", 960), 0);
+    assert!(rl.allow("k", 960));
+
+    // At limit: exact seconds to window end (1020) at several offsets.
+    for (now, expected_wait) in [(960, 60), (961, 59), (990, 30), (1018, 2), (1019, 1)] {
+        assert_eq!(rl.retry_after_secs("k", now), expected_wait);
+        assert!(!rl.allow("k", now));
+    }
+    // Exact boundary second when the window rolls over.
+    assert_eq!(rl.retry_after_secs("k", 1020), 0);
+    assert!(rl.allow("k", 1020));
+
+    // Window length of 1 second: remainder is always 1 when full, 0 at next second.
+    let mut rl_1s = RateLimiter::new(2, 1);
+    assert_eq!(rl_1s.retry_after_secs("one-sec", 500), 0);
+    assert!(rl_1s.allow("one-sec", 500));
+    assert_eq!(rl_1s.retry_after_secs("one-sec", 500), 0);
+    assert!(rl_1s.allow("one-sec", 500));
+    assert_eq!(rl_1s.retry_after_secs("one-sec", 500), 1);
+    assert!(!rl_1s.allow("one-sec", 500));
+    assert_eq!(rl_1s.retry_after_secs("one-sec", 501), 0);
+    assert!(rl_1s.allow("one-sec", 501));
+
+    // Zero window_secs clamps to 1 second.
+    let mut rl_0s = RateLimiter::new(1, 0);
+    assert!(rl_0s.allow("clamped", 77));
+    assert_eq!(rl_0s.retry_after_secs("clamped", 77), 1);
+    assert!(!rl_0s.allow("clamped", 77));
+    assert_eq!(rl_0s.retry_after_secs("clamped", 78), 0);
+    assert!(rl_0s.allow("clamped", 78));
+}
+
+#[test]
+fn core8_rate_limit_wait_report_independent_keys_and_zero_limit() {
+    // Two keys at different fill levels + an unseen key report independently.
+    let mut rl = RateLimiter::new(3, 30);
+    // Window [90..120)
+    assert!(rl.allow("full", 95));
+    assert!(rl.allow("full", 96));
+    assert!(rl.allow("full", 97));
+    assert!(rl.allow("partial", 97));
+
+    assert_eq!(rl.retry_after_secs("full", 100), 20);
+    assert_eq!(rl.retry_after_secs("partial", 100), 0);
+    assert_eq!(rl.retry_after_secs("unseen", 100), 0);
+    // Reporting on unseen must not insert a bucket.
+    assert_eq!(rl.tracked_keys(), 2);
+
+    // Zero limit: fail-closed at every offset, report never under-states refusal.
+    let mut rl_zero = RateLimiter::new(0, 10);
+    assert_eq!(rl_zero.retry_after_secs("any", 0), 10);
+    assert_eq!(rl_zero.retry_after_secs("any", 9), 1);
+    assert!(!rl_zero.allow("any", 9));
+    assert_eq!(rl_zero.retry_after_secs("any", 10), 10);
+    assert!(!rl_zero.allow("any", 10));
+}
+
+#[test]
+fn core8_rate_limit_wait_report_allow_consistency_sweep() {
+    // Sweep every second across a window and its rollover boundary:
+    // retry_after_secs reaches 0 at the exact second allow() starts succeeding again.
+    let window_secs = 15u64;
+    let mut rl = RateLimiter::new(2, window_secs);
+    let w0 = 30u64; // covers [30..45)
+    let w1 = w0 + window_secs; // 45
+
+    assert_eq!(rl.retry_after_secs("k", w0), 0);
+    assert!(rl.allow("k", w0));
+    assert_eq!(rl.retry_after_secs("k", w0 + 1), 0);
+    assert!(rl.allow("k", w0 + 1));
+
+    for now in (w0 + 2)..w1 {
+        let wait = rl.retry_after_secs("k", now);
+        assert_eq!(wait, w1 - now, "at now={now}");
+        assert!(wait > 0);
+        assert!(!rl.allow("k", now), "allow must refuse at now={now}");
+    }
+
+    assert_eq!(rl.retry_after_secs("k", w1), 0);
+    assert!(rl.allow("k", w1));
+}
+
+#[test]
 fn core7_chain_registry_pins() {
     let ids: Vec<u64> = SUPPORTED_CHAINS.iter().map(|c| c.chain_id).collect();
     assert_eq!(ids, vec![8453, 84532, 56, 97]);
