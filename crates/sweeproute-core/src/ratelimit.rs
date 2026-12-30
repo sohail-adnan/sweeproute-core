@@ -55,7 +55,7 @@ impl RateLimiter {
     }
 
     /// Whole seconds until `key`'s current window ends, or 0 when a slot
-    /// is available at `now_secs` (clause CORE-8.1). A slot reads as
+    /// is available at `now_secs` (clause CORE-8, wait report). A slot reads as
     /// available for an unseen key, for a stale bucket (any stored window
     /// other than the current one, matching `allow`'s reset), and while
     /// the current window's count is under the limit. The report never
