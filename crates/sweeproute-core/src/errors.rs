@@ -45,6 +45,8 @@ pub enum CoreError {
     UnknownModule(String),
     #[error("token amount must be > 0")]
     ZeroTokenAmount,
+    #[error("invalid decimal amount: {0}")]
+    InvalidDecimalAmount(String),
     #[error("operator id cannot be empty or whitespace-padded")]
     EmptyOperatorId,
     #[error("merchant id cannot be empty or whitespace-padded")]

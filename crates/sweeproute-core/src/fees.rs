@@ -269,3 +269,69 @@ pub fn quote_split(req: &SplitRequest) -> Result<SplitQuote, CoreError> {
     }
     Err(CoreError::MathOverflow)
 }
+
+fn parse_decimal_amount_inner(
+    text: &str,
+    fraction_digits: u8,
+    allow_zero: bool,
+) -> Result<u128, CoreError> {
+    if text.is_empty() {
+        return Err(CoreError::InvalidDecimalAmount(
+            alloc::string::String::from("amount cannot be empty"),
+        ));
+    }
+    let (int_part, frac_part) = match text.split_once('.') {
+        Some((int_part, frac_part)) => {
+            if int_part.is_empty() || frac_part.is_empty() || frac_part.contains('.') {
+                return Err(CoreError::InvalidDecimalAmount(
+                    alloc::string::String::from(text),
+                ));
+            }
+            (int_part, frac_part)
+        }
+        None => (text, ""),
+    };
+    if frac_part.len() > usize::from(fraction_digits) {
+        return Err(CoreError::InvalidDecimalAmount(alloc::format!(
+            "too many fraction digits (max {fraction_digits}): {text}"
+        )));
+    }
+    let mut minor: u128 = 0;
+    for byte in int_part.bytes().chain(frac_part.bytes()) {
+        if !byte.is_ascii_digit() {
+            return Err(CoreError::InvalidDecimalAmount(
+                alloc::string::String::from(text),
+            ));
+        }
+        minor = minor
+            .checked_mul(10)
+            .and_then(|v| v.checked_add(u128::from(byte - b'0')))
+            .ok_or(CoreError::MathOverflow)?;
+    }
+    for _ in 0..(usize::from(fraction_digits) - frac_part.len()) {
+        minor = minor.checked_mul(10).ok_or(CoreError::MathOverflow)?;
+    }
+    if !allow_zero && minor == 0 {
+        return Err(CoreError::ZeroTokenAmount);
+    }
+    Ok(minor)
+}
+
+/// Parses a strictly positive decimal amount string into `u128` minor units.
+///
+/// Refuses empty text, signs, whitespace, exponents, multiple dots, more
+/// fraction digits than `fraction_digits`, zero values, and `u128` overflow.
+pub fn parse_positive_decimal_amount(text: &str, fraction_digits: u8) -> Result<u128, CoreError> {
+    parse_decimal_amount_inner(text, fraction_digits, false)
+}
+
+/// Parses a non-negative decimal amount string into `u128` minor units.
+///
+/// Shares the exact format and overflow rules of
+/// [`parse_positive_decimal_amount`], while allowing zero for settings surfaces.
+pub fn parse_nonnegative_decimal_amount(
+    text: &str,
+    fraction_digits: u8,
+) -> Result<u128, CoreError> {
+    parse_decimal_amount_inner(text, fraction_digits, true)
+}
