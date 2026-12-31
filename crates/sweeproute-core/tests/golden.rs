@@ -609,3 +609,40 @@ fn core14_u128_bounds_exact_and_overflow_fails_closed() {
     r.customer_pays = true;
     assert_eq!(quote_split(&r), Err(CoreError::MathOverflow));
 }
+
+#[test]
+fn core1_positive_decimal_amount_parser() {
+    for bad in [
+        "-1.00", "0", "0.00", "000", "", "abc", "1.2.3", " 1.00", "1.00 ", "+1.00", "1e2", ".",
+        ".5", "5.", "1.005",
+    ] {
+        assert!(
+            parse_positive_decimal_amount(bad, 2).is_err(),
+            "expected {bad:?} to be refused"
+        );
+    }
+    assert_eq!(parse_positive_decimal_amount("0.01", 2), Ok(1));
+    assert_eq!(parse_positive_decimal_amount("1", 2), Ok(100));
+    assert_eq!(parse_positive_decimal_amount("0.001", 3), Ok(1));
+    assert!(parse_positive_decimal_amount("0.001", 2).is_err());
+    let forty_digits = format!("1{}", "0".repeat(39));
+    assert_eq!(
+        parse_positive_decimal_amount(&forty_digits, 0),
+        Err(CoreError::MathOverflow)
+    );
+    assert_eq!(parse_positive_decimal_amount("5", 0), Ok(5));
+}
+
+#[test]
+fn core1_nonnegative_decimal_amount_parser() {
+    assert_eq!(parse_nonnegative_decimal_amount("0", 2), Ok(0));
+    assert_eq!(parse_nonnegative_decimal_amount("0.00", 2), Ok(0));
+    assert_eq!(parse_nonnegative_decimal_amount("0.01", 2), Ok(1));
+    assert!(parse_nonnegative_decimal_amount("-5", 2).is_err());
+    assert!(parse_nonnegative_decimal_amount("abc", 2).is_err());
+    let forty_digits = format!("1{}", "0".repeat(39));
+    assert_eq!(
+        parse_nonnegative_decimal_amount(&forty_digits, 0),
+        Err(CoreError::MathOverflow)
+    );
+}
