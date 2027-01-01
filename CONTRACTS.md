@@ -23,10 +23,25 @@ onto these names; stored wire strings do not change.
 - `customer_pays` gross-up (node) quotes a gross whose ceiling-fee split
   still nets ≥ the requested amount.
 - Exact for any `u128` amount (decomposed multiply, no wrap, no panic).
+- Fiat valuation for the native rails (Family B fee gate, 2027-01-01):
+  `usd_value_micros` values a rail payment from its own confirmed
+  amount and its stored FX rate (`FxPairRate`: the exact scaled
+  integer of the provider's decimal text, never a float). A USD
+  payment needs no rate; any other currency requires a stored rate
+  whose pair is exactly {payment currency, USD} — a missing rate or
+  a rate with no USD leg is `FxRateMismatch`, and the caller fails
+  closed (the payment parks in `fee_owed`) rather than confirming
+  ungated or pricing on an invented cross rate. Division rounds up
+  so the fee base is never understated. `platform_fee_for_usd_value`
+  is the one platform-fee quote on a valued amount (flat + ceiling
+  bps via `quote_split` at six decimals).
 - Tests: `core1_fee_golden_vectors_agree_both_sides`,
   `core1_fee_ceil_matches_solidity_not_rust_floor`,
   `core1_fee_caps_and_operator_guard`,
-  `core1_customer_pays_gross_up_nets_full_amount`.
+  `core1_customer_pays_gross_up_nets_full_amount`,
+  `core1_fx_valuation_golden_vectors`,
+  `core1_fx_valuation_fails_closed_without_a_usd_rate`,
+  `core1_platform_fee_on_usd_value_matches_family_a_amounts`.
 
 ## CORE-2 — Salt / CREATE2 / EIP-55 / ABI deterministic
 

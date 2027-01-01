@@ -646,3 +646,95 @@ fn core1_nonnegative_decimal_amount_parser() {
         Err(CoreError::MathOverflow)
     );
 }
+
+#[test]
+fn core1_fx_valuation_golden_vectors() {
+    // Family B fiat valuation (CORE-1): the USD micros a
+    // rail payment is worth, from its own confirmed amount
+    // and its stored FX rate. Expected values computed
+    // independently (exact decimal arithmetic, ceiling).
+    // EUR 155.42 at ECB EUR/USD 1.0842 (base = payment ccy).
+    let eur_usd = FxPairRate::new("EUR", "USD", "1.0842").expect("rate");
+    assert_eq!(
+        usd_value_micros(15_542, 2, "EUR", Some(&eur_usd)),
+        Ok(168_506_364)
+    );
+    // MXN 1,000.00 at Frankfurter USD/MXN 17.05 (base = USD).
+    let usd_mxn = FxPairRate::new("USD", "MXN", "17.05").expect("rate");
+    assert_eq!(
+        usd_value_micros(100_000, 2, "MXN", Some(&usd_mxn)),
+        Ok(58_651_027)
+    );
+    // KHR 410,000 whole riels (exponent 0) at USD/KHR 4100.
+    let usd_khr = FxPairRate::new("USD", "KHR", "4100").expect("rate");
+    assert_eq!(
+        usd_value_micros(410_000, 0, "KHR", Some(&usd_khr)),
+        Ok(100_000_000)
+    );
+    // KWD 100.000 (exponent 3) at USD/KWD 0.3080.
+    let usd_kwd = FxPairRate::new("USD", "KWD", "0.3080").expect("rate");
+    assert_eq!(
+        usd_value_micros(100_000, 3, "KWD", Some(&usd_kwd)),
+        Ok(324_675_325)
+    );
+    // VND 250,000 whole dong (exponent 0) at USD/VND 25000.
+    let usd_vnd = FxPairRate::new("USD", "VND", "25000").expect("rate");
+    assert_eq!(
+        usd_value_micros(250_000, 0, "VND", Some(&usd_vnd)),
+        Ok(10_000_000)
+    );
+    // USD needs no rate at all: USD 100.00 exactly.
+    assert_eq!(usd_value_micros(10_000, 2, "USD", None), Ok(100_000_000));
+}
+
+#[test]
+fn core1_fx_valuation_fails_closed_without_a_usd_rate() {
+    // No stored rate for a non-USD payment: refused, so the
+    // caller parks the payment in fee_owed instead of
+    // confirming it ungated.
+    assert!(matches!(
+        usd_value_micros(15_542, 2, "EUR", None),
+        Err(CoreError::FxRateMismatch(_))
+    ));
+    // A stored rate with no USD leg cannot value the payment
+    // from that single fact (no invented cross rate).
+    let eur_gbp = FxPairRate::new("EUR", "GBP", "0.8546").expect("rate");
+    assert!(matches!(
+        usd_value_micros(15_542, 2, "EUR", Some(&eur_gbp)),
+        Err(CoreError::FxRateMismatch(_))
+    ));
+    // A rate for a different currency is a mismatch, and a
+    // zero amount or a zero rate never values.
+    let usd_mxn = FxPairRate::new("USD", "MXN", "17.05").expect("rate");
+    assert!(matches!(
+        usd_value_micros(15_542, 2, "EUR", Some(&usd_mxn)),
+        Err(CoreError::FxRateMismatch(_))
+    ));
+    assert_eq!(
+        usd_value_micros(0, 2, "EUR", Some(&eur_gbp)),
+        Err(CoreError::ZeroTokenAmount)
+    );
+    assert!(FxPairRate::new("EUR", "USD", "0").is_err());
+    assert!(FxPairRate::new("EUR", "USD", "1.08421234567").is_err());
+    assert!(FxPairRate::new("eur", "USD", "1.0842").is_err());
+}
+
+#[test]
+fn core1_platform_fee_on_usd_value_matches_family_a_amounts() {
+    // The Family A gate's proven amount: USD 1.20 valued
+    // payment -> USD 1.00 flat + 1% = 1_012_000 micros.
+    assert_eq!(
+        platform_fee_for_usd_value(1_200_000, 1_000_000, 100),
+        Ok(1_012_000)
+    );
+    // Ceiling bps (CORE-1), not the floor: 1% of the EUR
+    // golden value above is 1_685_064 micros exactly when
+    // ceiling-rounded (168_506_364 * 100 / 10_000 = 1_685_063.64).
+    assert_eq!(
+        platform_fee_for_usd_value(168_506_364, 1_000_000, 100),
+        Ok(2_685_064)
+    );
+    // Caps still bind on this path.
+    assert!(platform_fee_for_usd_value(1_200_000, 1_000_001, 100).is_err());
+    assert!(platform_fee_for_usd_value(1_200_000, 1_000_000, 101).is_err());
+}
