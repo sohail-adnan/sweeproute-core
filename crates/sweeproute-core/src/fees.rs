@@ -317,6 +317,221 @@ fn parse_decimal_amount_inner(
     Ok(minor)
 }
 
+/// One stored FX rate as a currency pair: `rate` units of
+/// `quote` per one unit of `base`, kept as the exact scaled
+/// integer of its decimal text (`scaled_rate / 10 ^
+/// rate_fraction_digits`), never as a float. This is the
+/// valuation input for the fiat rails (CORE-1): a payment
+/// record names a stored rate by reference, the node resolves
+/// the reference to this pair, and [`usd_value_micros`] turns
+/// the payment's fiat minor amount into the USD micros the
+/// platform fee is computed on. Rates are provider facts
+/// (ECB / Frankfurter daily reference rates in the node);
+/// core never fetches or invents one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FxPairRate {
+    /// Base currency (ISO 4217 alphabetic, upper case).
+    pub base: alloc::string::String,
+    /// Quote currency (ISO 4217 alphabetic, upper case).
+    pub quote: alloc::string::String,
+    /// The rate multiplied by `10 ^ rate_fraction_digits`.
+    pub scaled_rate: u128,
+    /// Fraction digits of the rate's decimal text.
+    pub rate_fraction_digits: u8,
+}
+
+/// Most fraction digits a stored FX rate may carry. ECB and
+/// Frankfurter daily rates carry at most six; ten leaves
+/// headroom while keeping every intermediate product inside
+/// `u128` for any amount a caller can pass (overflow still
+/// fails closed with [`CoreError::MathOverflow`]).
+pub const MAX_FX_RATE_FRACTION_DIGITS: u8 = 10;
+
+fn check_currency_code(code: &str) -> Result<(), CoreError> {
+    if code.len() == 3 && code.bytes().all(|b| b.is_ascii_uppercase()) {
+        Ok(())
+    } else {
+        Err(CoreError::FxRateMismatch(alloc::format!(
+            "currency code must be three upper-case letters: {code}"
+        )))
+    }
+}
+
+impl FxPairRate {
+    /// Build a pair rate from its decimal text. The text is
+    /// parsed by the same strict decimal parser as amounts
+    /// ([`parse_positive_decimal_amount`]): no signs, no
+    /// exponents, no zero rate, at most
+    /// [`MAX_FX_RATE_FRACTION_DIGITS`] fraction digits.
+    pub fn new(base: &str, quote: &str, rate_text: &str) -> Result<Self, CoreError> {
+        check_currency_code(base)?;
+        check_currency_code(quote)?;
+        let fraction_digits = match rate_text.split_once('.') {
+            Some((_, fraction)) => u8::try_from(fraction.len()).map_err(|_| {
+                CoreError::InvalidDecimalAmount(alloc::string::String::from(rate_text))
+            })?,
+            None => 0,
+        };
+        if fraction_digits > MAX_FX_RATE_FRACTION_DIGITS {
+            return Err(CoreError::InvalidDecimalAmount(alloc::format!(
+                "fx rate has too many fraction digits (max {MAX_FX_RATE_FRACTION_DIGITS}): {rate_text}"
+            )));
+        }
+        let scaled_rate = parse_positive_decimal_amount(rate_text, fraction_digits)?;
+        Ok(Self {
+            base: alloc::string::String::from(base),
+            quote: alloc::string::String::from(quote),
+            scaled_rate,
+            rate_fraction_digits: fraction_digits,
+        })
+    }
+}
+
+/// The USD value, in USD micros, of one fiat rail payment:
+/// `amount_minor` minor units of `currency` (one major unit
+/// is `10 ^ minor_exponent` minor units — the rail's own
+/// scale: 0 for KHR and VND, 3 for KWD, 2 for the rest),
+/// valued with the payment's stored FX rate.
+///
+/// - A USD payment needs no rate (a stored rate, when one is
+///   named anyway, must be the USD/USD identity pair or no
+///   pair at all; anything else is a mismatch).
+/// - A non-USD payment REQUIRES a stored rate whose pair is
+///   exactly {payment currency, USD}: `base = currency,
+///   quote = USD` multiplies, `base = USD, quote = currency`
+///   divides. A rate that does not involve USD (an EUR-based
+///   cross with no USD leg, say) cannot value the payment
+///   from that single stored fact and is refused, as is a
+///   missing rate: the caller fails closed (the payment
+///   parks in `fee_owed`) instead of confirming ungated or
+///   pricing the fee on an invented rate.
+///
+/// Division rounds UP (ceiling), so the valued amount never
+/// understates the fee base. All arithmetic is checked; an
+/// overflow is [`CoreError::MathOverflow`], never a wrap.
+pub fn usd_value_micros(
+    amount_minor: u128,
+    minor_exponent: u8,
+    currency: &str,
+    rate: Option<&FxPairRate>,
+) -> Result<u128, CoreError> {
+    check_currency_code(currency)?;
+    if amount_minor == 0 {
+        return Err(CoreError::ZeroTokenAmount);
+    }
+    if minor_exponent > 18 {
+        return Err(CoreError::FxRateMismatch(alloc::format!(
+            "minor exponent {minor_exponent} is out of range"
+        )));
+    }
+    let minor_scale = 10u128
+        .checked_pow(u32::from(minor_exponent))
+        .ok_or(CoreError::MathOverflow)?;
+    if currency == "USD" {
+        if let Some(rate) = rate {
+            if rate.base != "USD" || rate.quote != "USD" {
+                return Err(CoreError::FxRateMismatch(alloc::format!(
+                    "a USD payment cannot be valued with a {}/{} rate",
+                    rate.base,
+                    rate.quote
+                )));
+            }
+        }
+        // USD micros = amount_minor * 10^6 / 10^exponent.
+        if minor_exponent <= 6 {
+            let scale = 10u128
+                .checked_pow(u32::from(6 - minor_exponent))
+                .ok_or(CoreError::MathOverflow)?;
+            return amount_minor
+                .checked_mul(scale)
+                .ok_or(CoreError::MathOverflow);
+        }
+        let scale = 10u128
+            .checked_pow(u32::from(minor_exponent - 6))
+            .ok_or(CoreError::MathOverflow)?;
+        return Ok(amount_minor.div_ceil(scale));
+    }
+    let rate = rate.ok_or_else(|| {
+        CoreError::FxRateMismatch(alloc::format!(
+            "no stored fx rate: a {currency} payment cannot be valued in USD"
+        ))
+    })?;
+    let rate_scale = 10u128
+        .checked_pow(u32::from(rate.rate_fraction_digits))
+        .ok_or(CoreError::MathOverflow)?;
+    if rate.base == currency && rate.quote == "USD" {
+        // USD micros = amount_minor * scaled_rate * 10^6
+        //               / (10^exponent * 10^rate_digits).
+        // Reduce the 10^6 against the denominator first, then
+        // split amount = q * denominator + r so the products
+        // stay as small as the result itself.
+        let mut numerator = rate.scaled_rate;
+        let mut denominator = minor_scale
+            .checked_mul(rate_scale)
+            .ok_or(CoreError::MathOverflow)?;
+        if denominator >= USD_MICROS_SCALE {
+            denominator /= USD_MICROS_SCALE;
+        } else {
+            numerator = numerator
+                .checked_mul(USD_MICROS_SCALE / denominator)
+                .ok_or(CoreError::MathOverflow)?;
+            denominator = 1;
+        }
+        let q = amount_minor / denominator;
+        let r = amount_minor % denominator;
+        let whole = q.checked_mul(numerator).ok_or(CoreError::MathOverflow)?;
+        let rest = r
+            .checked_mul(numerator)
+            .ok_or(CoreError::MathOverflow)?
+            .div_ceil(denominator);
+        return whole.checked_add(rest).ok_or(CoreError::MathOverflow);
+    }
+    if rate.base == "USD" && rate.quote == currency {
+        // USD micros = amount_minor * 10^6 * 10^rate_digits
+        //               / (10^exponent * scaled_rate).
+        let numerator = USD_MICROS_SCALE
+            .checked_mul(rate_scale)
+            .ok_or(CoreError::MathOverflow)?;
+        let denominator = minor_scale
+            .checked_mul(rate.scaled_rate)
+            .ok_or(CoreError::MathOverflow)?;
+        let scaled_amount = amount_minor
+            .checked_mul(numerator)
+            .ok_or(CoreError::MathOverflow)?;
+        return Ok(scaled_amount.div_ceil(denominator));
+    }
+    Err(CoreError::FxRateMismatch(alloc::format!(
+        "stored rate {}/{} does not value a {currency} payment in USD",
+        rate.base,
+        rate.quote
+    )))
+}
+
+/// The platform fee, in USD micros, on a payment already
+/// valued in USD micros: the flat fee plus the ceiling bps
+/// fee, quoted by the one fee implementation ([`quote_split`]
+/// at six token decimals, where USD micros are the smallest
+/// units). This is the fee the fiat fee gate pulls for both
+/// rail families; the terms are the caller's locked terms
+/// (platform default USD 1.00 + 1% when no signed override
+/// applies).
+pub fn platform_fee_for_usd_value(
+    usd_micros: u128,
+    flat_fee_usd_micros: u32,
+    platform_fee_bps: u16,
+) -> Result<u128, CoreError> {
+    let quote = quote_split(&SplitRequest {
+        amount: usd_micros,
+        token_decimals: 6,
+        flat_fee_usd_micros,
+        platform_fee_bps,
+        operator_fee_bps: 0,
+        has_operator: false,
+        customer_pays: false,
+    })?;
+    Ok(quote.platform_fee)
+}
+
 /// Parses a strictly positive decimal amount string into `u128` minor units.
 ///
 /// Refuses empty text, signs, whitespace, exponents, multiple dots, more

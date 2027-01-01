@@ -47,6 +47,8 @@ pub enum CoreError {
     ZeroTokenAmount,
     #[error("invalid decimal amount: {0}")]
     InvalidDecimalAmount(String),
+    #[error("fx rate cannot value this payment in USD: {0}")]
+    FxRateMismatch(String),
     #[error("operator id cannot be empty or whitespace-padded")]
     EmptyOperatorId,
     #[error("merchant id cannot be empty or whitespace-padded")]
